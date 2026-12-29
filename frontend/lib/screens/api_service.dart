@@ -74,14 +74,40 @@ class ApiService {
     throw ApiException('Unexpected response format from server.');
   }
 
+  /// Sends how long a visitor waited. Returns the updated crowd estimate.
+  static Future<Map<String, dynamic>> reportWait({
+    required String place,
+    required int waitMinutes,
+    required int hoursAgo,
+  }) async {
+    final decoded = await _send(
+      () => http.post(
+        Uri.parse('$baseUrl/reports'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'place': place,
+          'wait_minutes': waitMinutes,
+          'hours_ago': hoursAgo,
+        }),
+      ),
+    );
+    if (decoded case {'crowd': final Map<String, dynamic> crowd}) return crowd;
+    throw ApiException('Unexpected response format from server.');
+  }
+
   static Future<dynamic> _get(
     Uri uri, {
     String notFound = 'Not found on the server.',
-  }) async {
+  }) =>
+      _send(() => http.get(uri), notFound: notFound);
 
+  static Future<dynamic> _send(
+    Future<http.Response> Function() request, {
+    String notFound = 'Not found on the server.',
+  }) async {
     http.Response response;
     try {
-      response = await http.get(uri).timeout(_timeoutDuration);
+      response = await request().timeout(_timeoutDuration);
     } on TimeoutException {
       throw ApiException(
         'The request timed out. Please check your connection and try again.',
@@ -95,7 +121,7 @@ class ApiService {
     }
 
     switch (response.statusCode) {
-      case 200:
+      case 200 || 201:
         try {
           return jsonDecode(utf8.decode(response.bodyBytes));
         } on FormatException {
@@ -103,6 +129,10 @@ class ApiService {
         }
       case 404:
         throw ApiException(notFound);
+      case 429:
+        throw ApiException(
+          'This place was reported just now. Please try again later.',
+        );
       default:
         if (response.statusCode >= 500) {
           throw ApiException(

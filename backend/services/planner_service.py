@@ -37,7 +37,7 @@ def _estimate_drive(a, b):
 
 
 class Planner:
-    def __init__(self, places, times, forecast, start, days, day_end):
+    def __init__(self, places, times, forecast, start, days, day_end, learned=None):
         """`days` lists each day's local start; `start` is a (lat, lon) pair."""
         self.places = {p["slug"]: p for p in places}
         self.times = times
@@ -45,6 +45,7 @@ class Planner:
         self.start = start
         self.days = days
         self.day_end = day_end
+        self.learned = learned
 
     def _position(self, slug):
         place = self.places.get(slug)
@@ -71,7 +72,7 @@ class Planner:
         begin = max(arrive, opens)
         weather = weather_at(self.forecast, begin, place["timezone"])
         condition = weather["condition"] if weather else ""
-        crowd = estimate_crowd(begin, place, condition)
+        crowd = estimate_crowd(begin, place, condition, self.learned)
         leave = begin + timedelta(minutes=crowd["wait_minutes"] + place["visit_minutes"])
         home = leave + timedelta(minutes=self._drive(slug, None))
         if leave > closes or home > datetime.combine(today, self.day_end):
@@ -130,8 +131,8 @@ def _reason(stop):
     return text + "."
 
 
-def build_plan(places, times, forecast, start, days, day_end):
-    planner = Planner(places, times, forecast, start, days, day_end)
+def build_plan(places, times, forecast, start, days, day_end, learned=None):
+    planner = Planner(places, times, forecast, start, days, day_end, learned)
     final = planner.solve()
 
     result = []

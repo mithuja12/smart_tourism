@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import 'info.dart';
 import 'api_service.dart';
+import 'wait_report.dart';
 import '../theme.dart';
 
 class DestinationScreen extends StatefulWidget {
@@ -259,6 +260,7 @@ class _DestinationScreenState extends State<DestinationScreen>
           _buildAppBar(),
           _buildCrowdPulseBanner(),
           _buildStatsRow(),
+          _buildWaitReport(),
           _buildSectionHeader('Dashboard'),
           _buildDashboardCards(),
           _buildAiInsightBanner(),
@@ -592,6 +594,51 @@ class _DestinationScreenState extends State<DestinationScreen>
                 label: 'Humidity',
                 color: context.colors.pink,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _reportWait() async {
+    final crowd = await showWaitReport(context, widget.destinationName);
+    if (crowd == null || !mounted) return;
+    setState(() => _apiData = {...?_apiData, 'crowd': crowd});
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Thank you! The estimate is updated.')),
+    );
+  }
+
+  Widget _buildWaitReport() {
+    final reports = (_crowd['visitor_reports'] as num?)?.toInt() ?? 0;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: Column(
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _reportWait,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.colors.teal,
+                  side: BorderSide(color: context.colors.teal),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                icon: const Icon(Icons.timer_outlined, size: 18),
+                label: const Text('How long did you wait?'),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              switch (reports) {
+                0 => 'Estimate only. No visitor reports for this time yet.',
+                1 => 'Estimate, adjusted using 1 visitor report.',
+                _ => 'Estimate, adjusted using $reports visitor reports.',
+              },
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: context.colors.muted),
             ),
           ],
         ),

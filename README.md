@@ -34,7 +34,9 @@ Trip plans come from `/plan`, for example
 ## Data quality
 
 Weather is live. Crowd, waiting time and parking are rule-based estimates, not
-measurements. Holiday dates are real, but how much they
+measurements. Visitors can report how long they waited (`POST /reports`, needs
+Postgres). Reports gradually correct the estimate for that place and time of
+day. They are anonymous and unverified, so the result is still an estimate. Holiday dates are real, but how much they
 and the seasons in `places.json` raise the crowd is assumed. Opening hours are
 unverified, and driving times include an assumed
 allowance for traffic. Place locations and driving times come from OpenStreetMap

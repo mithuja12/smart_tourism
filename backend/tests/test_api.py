@@ -8,10 +8,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import main
-from db.models import Advice, Season
+from db.models import Advice, Season, WaitReport
 from db.seed import seed
 from db.session import get_engine
-from services import advice_service, ai_service, place_service, weather_service
+from services import (
+    advice_service, ai_service, place_service, report_service, weather_service,
+)
 from services.crowd_service import estimate_crowd
 from services.place_service import find_place
 
@@ -24,6 +26,8 @@ def client(request, monkeypatch):
     get_engine.cache_clear()
     advice_service._memory.clear()
     weather_service._cache.clear()
+    report_service._cache.clear()
+    report_service._recent.clear()
     if request.param == "postgres":
         if not TEST_DB:
             pytest.skip("TEST_DATABASE_URL is not set")
@@ -33,6 +37,7 @@ def client(request, monkeypatch):
         with Session(get_engine()) as session, session.begin():
             assert session.scalar(select(func.count()).select_from(Season)) == 2
             session.execute(delete(Advice))
+            session.execute(delete(WaitReport))
     else:
         monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)

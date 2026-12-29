@@ -1,4 +1,6 @@
-from sqlalchemy import ForeignKey
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -62,6 +64,19 @@ class TravelTime(Base):
     to_place_id: Mapped[int] = mapped_column(ForeignKey("places.id"), primary_key=True)
     minutes: Mapped[float]
     km: Mapped[float]
+
+
+class WaitReport(Base):
+    """How long a visitor says they waited. Holds nothing about the visitor."""
+
+    __tablename__ = "wait_reports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    place_slug: Mapped[str] = mapped_column(ForeignKey("places.slug"), index=True)
+    visited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    hour: Mapped[int]  # local hour at the place
+    wait_minutes: Mapped[int]
+    expected_minutes: Mapped[int]  # what the rules alone estimated for that time
 
 
 class Advice(Base):

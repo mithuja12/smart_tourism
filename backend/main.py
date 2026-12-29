@@ -6,12 +6,19 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import OperationalError
 
 from services.advice_service import get_advice
 from services.crowd_service import estimate_crowd
 from services.place_service import find_place, list_places, travel_times
 from services.planner_service import build_plan
+from services.report_service import (
+    ReportsUnavailable,
+    TooManyReports,
+    corrections,
+    save_report,
+)
 from services.weather_service import WeatherError, get_forecast, get_weather
 
 load_dotenv()
@@ -23,8 +30,8 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Public, read-only API without cookies
-    allow_methods=["GET"],
+    allow_origins=["*"],  # Public API without cookies
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -37,6 +44,19 @@ def weather_failed(request: Request, exc: WeatherError):
 @app.exception_handler(OperationalError)
 def database_failed(request: Request, exc: OperationalError):
     return JSONResponse(status_code=503, content={"detail": "Database is unavailable"})
+
+
+@app.exception_handler(ReportsUnavailable)
+def reports_failed(request: Request, exc: ReportsUnavailable):
+    return JSONResponse(status_code=503, content={"detail": "Reports cannot be saved right now"})
+
+
+@app.exception_handler(TooManyReports)
+def too_many_reports(request: Request, exc: TooManyReports):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "This place was reported just now. Please try again later."},
+    )
 
 
 def _place_or_404(name):
@@ -72,7 +92,7 @@ def weather(city: str):
 @app.get("/crowd")
 def crowd(destination: str):
     place = _place_or_404(destination)
-    return estimate_crowd(_local_now(place), place)
+    return estimate_crowd(_local_now(place), place, learned=corrections())
 
 
 @app.get("/tourism")
@@ -80,7 +100,7 @@ def tourism(destination: str):
     place = _place_or_404(destination)
     current_weather = get_weather(place["weather_query"])
     now = _local_now(place)
-    current_crowd = estimate_crowd(now, place, current_weather["condition"])
+    current_crowd = estimate_crowd(now, place, current_weather["condition"], corrections())
     advice, advice_source = get_advice(place, now, current_crowd, current_weather)
     return {
         "destination": place["name"],
@@ -136,5 +156,35 @@ def plan(
         forecast = []  # still useful without weather
     return {
         "region": first["region"],
-        **build_plan(chosen, travel_times(), forecast, start, mornings, day_end),
+        **build_plan(chosen, travel_times(), forecast, start, mornings, day_end, corrections()),
     }
+
+
+class WaitReportIn(BaseModel):
+    place: str = Field(max_length=100)
+    wait_minutes: int = Field(ge=0, le=240)
+    hours_ago: int = Field(default=0, ge=0, le=12)
+
+
+def _visitor(request):
+    """The caller's address. Hosts such as Render put it in X-Forwarded-For."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return forwarded[:64] or (request.client.host if request.client else "")
+
+
+@app.post("/reports", status_code=201)
+def report_wait(report: WaitReportIn, request: Request):
+    """Save how long a visitor waited, and return the updated crowd estimate."""
+    place = _place_or_404(report.place)
+    now = _local_now(place)
+    try:
+        condition = get_weather(place["weather_query"])["condition"]
+    except WeatherError:
+        condition = ""
+    visited_at = now - timedelta(hours=report.hours_ago)
+    # Current weather says little about a visit from hours ago.
+    expected = estimate_crowd(visited_at, place, "" if report.hours_ago else condition)
+    save_report(
+        place, visited_at, report.wait_minutes, expected["wait_minutes"], _visitor(request)
+    )
+    return {"crowd": estimate_crowd(now, place, condition, corrections())}
