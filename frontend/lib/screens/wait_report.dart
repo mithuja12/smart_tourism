@@ -77,7 +77,6 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
     int? selected,
     ValueChanged<int> onSelected,
   ) {
-    final colors = context.colors;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -87,14 +86,6 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
             label: Text(label),
             selected: value == selected,
             showCheckmark: false,
-            backgroundColor: colors.background,
-            selectedColor: colors.teal,
-            side: BorderSide(color: colors.border),
-            labelStyle: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: value == selected ? colors.onAccent : colors.text,
-            ),
             onSelected:
                 _sending ? null : (_) => setState(() => onSelected(value)),
           ),
@@ -128,12 +119,12 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
             _choices(_times, _hoursAgo, (value) => _hoursAgo = value),
             if (_error != null) ...[
               const SizedBox(height: 16),
-              Text(_error!, style: TextStyle(color: colors.red, fontSize: 13)),
+              Text(_error!, style: text.bodyMedium!.copyWith(color: colors.busy)),
             ],
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
+              child: FilledButton(
                 onPressed: _wait == null || _sending ? null : _send,
                 child: Text(_sending ? 'Sending...' : 'Send'),
               ),

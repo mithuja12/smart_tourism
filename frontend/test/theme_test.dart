@@ -15,7 +15,7 @@ void main() {
   setUp(() => ThemeController.mode.value = ThemeMode.light);
 
   Color background(WidgetTester tester) =>
-      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor!;
+      Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor;
 
   Future<void> openApp(WidgetTester tester) => http.runWithClient(() async {
         await tester.pumpWidget(const SmartTourismApp());
@@ -53,12 +53,8 @@ void main() {
   });
 
   test('text is readable in both themes', () {
-    const accents = [
-      Color(0xFF00C9B1), Color(0xFFFFB347), Color(0xFFFF5252), //
-      Color(0xFFE040FB), Color(0xFF69F0AE), Color(0xFF448AFF),
-    ];
     for (final c in [AppColors.light, AppColors.dark]) {
-      for (final color in [c.text, c.textSoft, c.muted, ...accents.map(c.accent)]) {
+      for (final color in [c.text, c.textSoft, c.muted, c.primary, c.quiet, c.moderate, c.busy]) {
         for (final behind in [c.background, c.surface]) {
           expect(
             contrast(color, behind),
@@ -67,7 +63,7 @@ void main() {
           );
         }
       }
-      expect(contrast(c.onAccent, c.teal), greaterThanOrEqualTo(4.5));
+      expect(contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
     }
   });
 }

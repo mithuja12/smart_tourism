@@ -10,7 +10,8 @@ from services.planner_service import Planner, build_plan
 from tests.test_api import client  # noqa: F401  (runs on files and Postgres)
 
 REGION = load_seed()[0]
-PLACES = [_to_dict(p, REGION, REGION["seasons"]) for p in REGION["places"]]
+PLACES = [_to_dict(p, REGION, REGION["seasons"]) for p in REGION["places"][:5]]
+ALL_SLUGS = [p["slug"] for p in REGION["places"]]
 TIMES = {(t["from"], t["to"]): t["minutes"] for t in load_travel_times()}
 START = (REGION["lat"], REGION["lon"])
 MONDAY = datetime(2027, 1, 4, 8)
@@ -23,8 +24,7 @@ def plan(places=PLACES, days=2, forecast=(), end=END):
 
 
 def test_every_pair_has_a_travel_time():
-    slugs = [p["slug"] for p in PLACES]
-    assert set(TIMES) == set(permutations(slugs, 2))
+    assert set(TIMES) == set(permutations(ALL_SLUGS, 2))
 
 
 def test_plan_is_physically_possible():
@@ -101,7 +101,7 @@ def test_plan_endpoint(client, monkeypatch):  # noqa: F811
     ask = lambda **kw: client.get(
         "/plan", params={"region": "kodaikanal", "start_date": tomorrow, **kw}
     )
-    body = ask().json()
+    body = ask(place=[p["slug"] for p in PLACES]).json()
     assert sum(len(d["stops"]) for d in body["days"]) == 5
     chosen = ask(place=["bryant-park", "guna-caves"], days=1).json()
     assert {s["slug"] for s in chosen["days"][0]["stops"]} == {"bryant-park", "guna-caves"}

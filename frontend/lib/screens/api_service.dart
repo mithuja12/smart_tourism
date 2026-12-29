@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../auth.dart';
 
 /// Custom exception with a user-friendly message for all API failures.
 class ApiException implements Exception {
@@ -12,7 +13,7 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Production-ready service for talking to the Smart Tourism AI backend.
+/// Production-ready service for talking to the Smart Tourism backend.
 class ApiService {
   ApiService._();
 
@@ -46,11 +47,79 @@ class ApiService {
     throw ApiException('Unexpected response format from server.');
   }
 
-  /// Fetches every place the backend covers.
-  static Future<List<Map<String, dynamic>>> getPlaces() async {
-    final decoded = await _get(Uri.parse('$baseUrl/places'));
-    if (decoded is List) return decoded.cast<Map<String, dynamic>>();
+  /// Fetches the weather and every place in [region] as they are right now.
+  static Future<Map<String, dynamic>> getNow(String region) async {
+    final decoded = await _get(
+      Uri.parse('$baseUrl/now').replace(queryParameters: {'region': region}),
+    );
+    if (decoded is Map<String, dynamic>) return decoded;
     throw ApiException('Unexpected response format from server.');
+  }
+
+  /// Finds out what a search that matched no place may have meant.
+  static Future<Map<String, dynamic>> lookup(String region, String query) async {
+    final decoded = await _get(
+      Uri.parse('$baseUrl/lookup').replace(
+        queryParameters: {'region': region, 'q': query},
+      ),
+    );
+    if (decoded is Map<String, dynamic>) return decoded;
+    throw ApiException('Unexpected response format from server.');
+  }
+
+  // ---- For signed-in users ----
+
+  static Future<Map<String, String>> _signedIn() async {
+    final token = await Auth.backend?.token();
+    if (token == null) throw ApiException('Please sign in again.');
+    return {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+    };
+  }
+
+  static Future<List<Map<String, dynamic>>> getTrips() async {
+    final headers = await _signedIn();
+    final decoded = await _send(
+      () => http.get(Uri.parse('$baseUrl/me/trips'), headers: headers),
+    );
+    return (decoded as List).cast<Map<String, dynamic>>();
+  }
+
+  static Future<void> saveTrip(String title, Map<String, dynamic> plan) async {
+    final headers = await _signedIn();
+    await _send(
+      () => http.post(
+        Uri.parse('$baseUrl/me/trips'),
+        headers: headers,
+        body: jsonEncode({'title': title, 'plan': plan}),
+      ),
+    );
+  }
+
+  static Future<void> deleteTrip(int id) async {
+    final headers = await _signedIn();
+    await _send(
+      () => http.delete(Uri.parse('$baseUrl/me/trips/$id'), headers: headers),
+    );
+  }
+
+  static Future<List<String>> getFavourites() async {
+    final headers = await _signedIn();
+    final decoded = await _send(
+      () => http.get(Uri.parse('$baseUrl/me/favourites'), headers: headers),
+    );
+    return (decoded as List).cast<String>();
+  }
+
+  static Future<void> setFavourite(String slug, bool on) async {
+    final headers = await _signedIn();
+    final uri = Uri.parse('$baseUrl/me/favourites/$slug');
+    await _send(
+      () => on
+          ? http.put(uri, headers: headers)
+          : http.delete(uri, headers: headers),
+    );
   }
 
   /// Fetches a timed plan for the chosen [places], given as slugs.
@@ -137,11 +206,13 @@ class ApiService {
       throw ApiException(
         'The request timed out. Please check your connection and try again.',
       );
-    } on http.ClientException catch (e) {
-      throw ApiException('Network error: ${e.message}');
+    } on http.ClientException {
+      throw ApiException(
+        'Could not reach the server. Please check your connection and try again.',
+      );
     } catch (e) {
       throw ApiException(
-        'Unable to reach the server. Make sure the backend is running at $baseUrl.',
+        'Could not reach the server. Please check your connection and try again.',
       );
     }
 
@@ -152,6 +223,12 @@ class ApiService {
         } on FormatException {
           throw ApiException('Failed to parse the server response.');
         }
+      case 204:
+        return null;
+      case 401:
+        throw ApiException('Please sign in again.');
+      case 409:
+        throw ApiException('You have too many saved trips. Delete one first.');
       case 404:
         throw ApiException(notFound);
       case 429:

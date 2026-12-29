@@ -1,10 +1,28 @@
 // home.dart
 import 'package:flutter/material.dart';
-import 'destination.dart';
-import 'planner.dart';
-import 'api_service.dart';
+import '../auth.dart';
 import '../theme.dart';
+import 'account.dart';
+import 'api_service.dart';
+import 'destination.dart';
+import 'lookup.dart';
+import 'planner.dart';
+import 'sign_in.dart';
 
+const _region = 'kodaikanal'; // the only town covered so far
+
+const _categories = {
+  'viewpoint': 'Viewpoints',
+  'lake': 'Lakes',
+  'waterfall': 'Waterfalls',
+  'park': 'Parks',
+  'forest': 'Forest',
+  'cave': 'Caves',
+  'temple': 'Worship',
+  'museum': 'Museums',
+};
+
+/// Every place, with the shortest wait first.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -12,781 +30,325 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with TickerProviderStateMixin {
-  late AnimationController _entryController;
-  late AnimationController _pulseController;
-  late Animation<double> _entry;
-  late Animation<double> _pulse;
+class _HomeScreenState extends State<HomeScreen> {
+  final _search = TextEditingController();
+  String? _category;
+  String? _lookup; // a submitted search that matched nothing
 
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-
-  // Default destination shown on first load.
-  static const String _defaultDestination = 'Bryant Park';
-  String _currentDestination = _defaultDestination;
-
-  bool _isLoadingBanner = true;
-  String? _bannerError;
-  Map<String, dynamic>? _bannerData;
-
-  bool _isLoadingPlaces = true;
-  String? _placesError;
-  List<Map<String, dynamic>> _places = [];
-
-  // Card styling by place category. Unknown categories use _defaultStyle.
-  static const Map<String, Map<String, dynamic>> _categoryStyles = {
-    'viewpoint': {
-      'icon': Icons.terrain_rounded,
-      'gradient': [Color(0xFF1A1040), Color(0xFF0F0A28)],
-      'accentColor': Color(0xFF69F0AE),
-    },
-    'park': {
-      'icon': Icons.local_florist_rounded,
-      'gradient': [Color(0xFF1A0A30), Color(0xFF10061E)],
-      'accentColor': Color(0xFFE040FB),
-    },
-    'waterfall': {
-      'icon': Icons.water_rounded,
-      'gradient': [Color(0xFF0A2040), Color(0xFF061428)],
-      'accentColor': Color(0xFF448AFF),
-    },
-    'cave': {
-      'icon': Icons.landscape_rounded,
-      'gradient': [Color(0xFF1A2A0A), Color(0xFF0F1A06)],
-      'accentColor': Color(0xFF00C9B1),
-    },
-  };
-  static const Map<String, dynamic> _defaultStyle = {
-    'icon': Icons.forest_rounded,
-    'gradient': [Color(0xFF0F1E35), Color(0xFF0A1628)],
-    'accentColor': Color(0xFFFFB347),
-  };
-
-  List<Map<String, dynamic>> get _filteredDestinations {
-    if (_searchQuery.isEmpty) return _places;
-    return _places
-        .where((d) => (d['name'] as String)
-            .toLowerCase()
-            .contains(_searchQuery.toLowerCase()))
-        .toList();
-  }
+  bool _isLoading = true;
+  String? _error;
+  Map<String, dynamic>? _weather;
+  List<Map<String, dynamic>> _places = const [];
 
   @override
   void initState() {
     super.initState();
-
-    _entryController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..forward();
-
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
-
-    _entry = CurvedAnimation(
-      parent: _entryController,
-      curve: Curves.easeOutCubic,
-    );
-    _pulse = Tween<double>(begin: 0.92, end: 1.08).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
-
-    _searchController.addListener(() {
-      setState(() {
-        _searchQuery = _searchController.text;
-      });
-    });
-
-    _fetchPlaces();
-    _fetchBannerData(_defaultDestination);
+    _load();
   }
 
   @override
   void dispose() {
-    _entryController.dispose();
-    _pulseController.dispose();
-    _searchController.dispose();
+    _search.dispose();
     super.dispose();
   }
 
-  Future<void> _fetchPlaces() async {
+  Future<void> _load() async {
     setState(() {
-      _isLoadingPlaces = true;
-      _placesError = null;
+      _isLoading = true;
+      _error = null;
     });
-
     try {
-      final places = await ApiService.getPlaces();
+      final now = await ApiService.getNow(_region);
       if (!mounted) return;
       setState(() {
-        _places = [
-          for (final place in places)
-            {
-              ...place,
-              ...(_categoryStyles[place['category']] ?? _defaultStyle),
-              'location': '${place['region']}, ${place['state']}',
-            },
-        ];
-        _isLoadingPlaces = false;
+        _weather = now['weather'] as Map<String, dynamic>?;
+        _places = (now['places'] as List).cast<Map<String, dynamic>>();
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _placesError = e.toString();
-        _isLoadingPlaces = false;
-      });
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _fetchBannerData(String destination) async {
-    setState(() {
-      _isLoadingBanner = true;
-      _bannerError = null;
-      _currentDestination = destination;
-    });
-
-    try {
-      final data = await ApiService.getTourism(destination);
-      if (!mounted) return;
-      setState(() {
-        _bannerData = data;
-        _isLoadingBanner = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _bannerError = e.toString();
-        _isLoadingBanner = false;
-      });
-    }
+  /// Favourites first, then open places, then the shortest wait.
+  List<Map<String, dynamic>> get _visible {
+    final query = _search.text.trim().toLowerCase();
+    final favourites = Auth.favourites.value;
+    num rank(Map<String, dynamic> p) =>
+        (favourites.contains(p['slug']) ? 0 : 1000000) +
+        (p['open_now'] == true ? 0 : 10000) +
+        (p['wait_minutes'] as int) +
+        ((p['crowd_percentage'] as num?) ?? 0) / 1000; // settles equal waits
+    return _places
+        .where((p) => (p['name'] as String).toLowerCase().contains(query))
+        .where((p) => _category == null || p['category'] == _category)
+        .toList()
+      ..sort((a, b) => rank(a).compareTo(rank(b)));
   }
 
-  void _onSearchSubmitted(String value) {
+  void _onSubmitted(String value) {
     final query = value.trim();
+    final matches = _visible;
     if (query.isEmpty) return;
-    _fetchBannerData(query);
+    if (matches.length == 1) return _open(matches.single['name'] as String);
+    if (matches.isEmpty && query.length >= 3) setState(() => _lookup = query);
   }
 
-  void _navigateToDestination(String name) {
-    Navigator.push(
-      context,
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            DestinationScreen(destinationName: name),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity:
-                CurvedAnimation(parent: animation, curve: Curves.easeOut),
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.05),
-                end: Offset.zero,
-              ).animate(CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutCubic,
-              )),
-              child: child,
-            ),
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 380),
-      ),
-    );
-  }
+  void _open(String name) => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => DestinationScreen(destinationName: name),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.colors.background,
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          _buildAppBar(),
-          _buildSearchBar(),
-          _buildAiBanner(),
-          if (_places.isNotEmpty) _buildPlannerCard(),
-          _buildSectionHeader('Popular Destinations'),
-          _buildDestinationsList(),
-          const SliverToBoxAdapter(child: SizedBox(height: 40)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAppBar() {
-    return SliverAppBar(
-      expandedHeight: 0,
-      floating: true,
-      pinned: true,
-      backgroundColor: context.colors.background,
-      surfaceTintColor: Colors.transparent,
-      automaticallyImplyLeading: false,
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Smart Tourism AI',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: context.colors.text,
-              letterSpacing: -0.3,
-            ),
-          ),
-          Text(
-            'AI-powered destination insights',
-            style: TextStyle(
-              fontSize: 11,
-              color: context.colors.muted,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        const ThemeToggleButton(),
-        Container(
-          margin: const EdgeInsets.only(left: 4, right: 16, top: 10, bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: context.colors.teal.withAlpha(26),
-            borderRadius: BorderRadius.circular(10),
-            border:
-                Border.all(color: context.colors.teal.withAlpha(77)),
-          ),
-          child: Row(
-            children: [
-              AnimatedBuilder(
-                animation: _pulse,
-                builder: (context, child) => Transform.scale(
-                  scale: _pulse.value,
-                  child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: context.colors.teal,
-                    ),
+      appBar: AppBar(
+        title: const Text('Smart Tourism'),
+        actions: [
+          const ThemeToggleButton(),
+          if (Auth.enabled)
+            ValueListenableBuilder(
+              valueListenable: Auth.user,
+              builder: (context, user, _) => IconButton(
+                tooltip: user == null ? 'Sign in' : 'Your account',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => user == null
+                        ? const SignInScreen()
+                        : const AccountScreen(),
                   ),
                 ),
+                icon: Icon(user == null
+                    ? Icons.person_outline_rounded
+                    : Icons.person_rounded),
               ),
-              const SizedBox(width: 5),
-              Text(
-                'BETA',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.5,
-                  color: context.colors.teal,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSearchBar() {
-    return SliverToBoxAdapter(
-      child: FadeTransition(
-        opacity: _entry,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-          decoration: BoxDecoration(
-            color: context.colors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: context.colors.border),
-          ),
-          child: TextField(
-            controller: _searchController,
-            textInputAction: TextInputAction.search,
-            onSubmitted: _onSearchSubmitted,
-            style: TextStyle(
-              color: context.colors.text,
-              fontSize: 14,
             ),
-            decoration: InputDecoration(
-              hintText: 'Search a destination and press enter...',
-              hintStyle: TextStyle(color: context.colors.muted),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: context.colors.muted,
-                size: 20,
-              ),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? GestureDetector(
-                      onTap: () => _searchController.clear(),
-                      child: Icon(
-                        Icons.close_rounded,
-                        color: context.colors.muted,
-                        size: 18,
-                      ),
-                    )
-                  : null,
-              filled: true,
-              fillColor: Colors.transparent,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 4, vertical: 16),
-            ),
-          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          children: [PageWidth(child: _buildContent())],
         ),
       ),
     );
   }
 
-  Widget _buildAiBanner() {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-        child: AnimatedBuilder(
-          animation: _pulse,
-          builder: (context, child) {
-            return Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    context.colors.pink.withAlpha(20),
-                    context.colors.teal.withAlpha(13),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: context.colors.pink.withAlpha(51),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Transform.scale(
-                    scale: _pulse.value * 0.97 + 0.05,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [context.colors.pink, context.colors.violet],
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.auto_awesome_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(child: _buildAiBannerContent()),
-                ],
-              ),
-            );
-          },
+  Widget _buildContent() {
+    final text = Theme.of(context).textTheme;
+    final weather = _weather;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text('Where to go in Kodaikanal right now',
+              style: text.displaySmall),
         ),
-      ),
-    );
-  }
-
-  Widget _buildPlannerCard() {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
-        child: Material(
-          color: context.colors.teal.withAlpha(26),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: context.colors.teal.withAlpha(77)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-            leading: Icon(Icons.route_rounded, color: context.colors.teal),
-            title: Text(
-              'Plan a trip',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: context.colors.text,
-              ),
-            ),
-            subtitle: Text(
-              'Get a timed plan with less waiting',
-              style: TextStyle(fontSize: 12, color: context.colors.textSoft),
-            ),
-            trailing: Icon(
-              Icons.arrow_forward_rounded,
-              color: context.colors.teal,
-              size: 18,
-            ),
-            onTap: () => Navigator.push(
+        const SizedBox(height: 6),
+        Text(
+          weather == null
+              ? 'Shortest estimated wait first.'
+              : '${(weather['temperature'] as num).round()}°C, '
+                  '${weather['description']}. Shortest estimated wait first.',
+          style: text.bodyLarge,
+        ),
+        const SizedBox(height: 20),
+        if (_isLoading && _places.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(48),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_places.isEmpty) ...[
+          Text(_error ?? 'No places yet.', style: text.bodyLarge),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _load, child: const Text('Try again')),
+        ] else ...[
+          FilledButton.icon(
+            onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(
+              MaterialPageRoute<void>(
                 builder: (_) => PlannerScreen(places: _places),
               ),
             ),
+            icon: const Icon(Icons.route_rounded, size: 20),
+            label: const Text('Plan a trip'),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAiBannerContent() {
-    if (_isLoadingBanner) {
-      return Row(
-        children: [
-          SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              valueColor:
-                  AlwaysStoppedAnimation<Color>(context.colors.pink),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _search,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() => _lookup = null),
+            onSubmitted: _onSubmitted,
+            decoration: InputDecoration(
+              labelText: 'Search for a place',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () => setState(() {
+                        _search.clear();
+                        _lookup = null;
+                      }),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Fetching AI insight for $_currentDestination...',
-              style: TextStyle(
-                fontSize: 13,
-                color: context.colors.textSoft,
-              ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final MapEntry(key: id, value: name) in {
+                  null: 'All',
+                  ..._categories,
+                }.entries)
+                  if (id == null || _places.any((p) => p['category'] == id))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(name),
+                        showCheckmark: false,
+                        selected: _category == id,
+                        onSelected: (_) => setState(() => _category = id),
+                      ),
+                    ),
+              ],
             ),
+          ),
+          const SizedBox(height: 12),
+          ValueListenableBuilder(
+            valueListenable: Auth.favourites,
+            builder: (context, _, _) => _buildList(),
           ),
         ],
-      );
-    }
-
-    if (_bannerError != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Couldn\'t load AI insight',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              color: context.colors.red,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _bannerError!,
-            style: TextStyle(
-              fontSize: 12,
-              color: context.colors.textSoft,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 8),
-          GestureDetector(
-            onTap: () => _fetchBannerData(_currentDestination),
-            child: Text(
-              'Tap to retry',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: context.colors.teal,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final data = _bannerData;
-    final recommendation = (data?['ai_recommendation'] as String?)?.trim();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'AI Insight · $_currentDestination',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
-            color: context.colors.pink,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          (recommendation == null || recommendation.isEmpty)
-              ? 'No AI recommendation available for this destination yet.'
-              : recommendation,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            color: context.colors.textSoft,
-            height: 1.35,
-          ),
-        ),
       ],
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 28, 24, 14),
-        child: Row(
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-                color: context.colors.text,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: context.colors.teal,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              '${_filteredDestinations.length} places',
-              style: TextStyle(
-                fontSize: 12,
-                color: context.colors.muted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDestinationsList() {
-    if (_isLoadingPlaces) {
-      return const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.all(40),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      );
-    }
-
-    if (_placesError != null) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: Column(
-            children: [
-              Text(
-                _placesError!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.colors.textSoft, fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _fetchPlaces,
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final destinations = _filteredDestinations;
-
-    if (destinations.isEmpty) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-          child: Column(
-            children: [
-              Icon(
-                Icons.search_off_rounded,
-                color: context.colors.muted,
-                size: 40,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'No destinations found for "$_searchQuery"',
-                style:
-                    TextStyle(color: context.colors.muted, fontSize: 13),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              GestureDetector(
-                onTap: () => _navigateToDestination(_searchQuery),
-                child: Text(
-                  'Search "$_searchQuery" anyway',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: context.colors.teal,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final destination = destinations[index];
-            return AnimatedBuilder(
-              animation: _entry,
-              builder: (context, child) {
-                final delay = index * 0.1;
-                final progress =
-                    ((_entry.value - delay) / (1.0 - delay)).clamp(0.0, 1.0);
-                return Opacity(
-                  opacity: progress,
-                  child: Transform.translate(
-                    offset: Offset(0, 24 * (1 - progress)),
-                    child: child,
-                  ),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: _buildDestinationCard(destination),
-              ),
-            );
-          },
-          childCount: destinations.length,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDestinationCard(Map<String, dynamic> destination) {
-    final brightAccent = destination['accentColor'] as Color;
-    final accentColor = context.colors.accent(brightAccent);
-    final name = destination['name'] as String;
-
-    return GestureDetector(
-      onTap: () => _navigateToDestination(name),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: context.colors.cardGradient(
-              brightAccent,
-              destination['gradient'] as List<Color>,
-            ),
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: accentColor.withAlpha(51), width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: accentColor.withAlpha(20),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-              spreadRadius: -4,
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: accentColor.withAlpha(26),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: accentColor.withAlpha(51)),
-              ),
-              child: Icon(
-                destination['icon'] as IconData,
-                color: accentColor,
-                size: 26,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
+  Widget _buildList() {
+    final text = Theme.of(context).textTheme;
+    final visible = _visible;
+    final query = _search.text.trim();
+    if (visible.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: _lookup != null
+            ? LookupResult(
+                key: ValueKey(_lookup),
+                region: _region,
+                query: _lookup!,
+                onOpen: _open,
+              )
+            : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    name,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: context.colors.text,
-                      letterSpacing: -0.2,
+                  Text('"$query" is not one of our ${_places.length} places.',
+                      style: text.bodyLarge),
+                  const SizedBox(height: 12),
+                  if (query.length >= 3)
+                    OutlinedButton(
+                      onPressed: () => setState(() => _lookup = query),
+                      child: Text('Look for "$query"'),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.location_on_rounded,
-                        size: 11,
-                        color: context.colors.muted,
-                      ),
-                      const SizedBox(width: 3),
-                      Expanded(
-                        child: Text(
-                          destination['location'] as String,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: context.colors.muted,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap for insights',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: accentColor,
-                    ),
-                  ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: accentColor.withAlpha(26),
-                borderRadius: BorderRadius.circular(9),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final place in visible) ...[
+          const Divider(),
+          _PlaceRow(
+            place: place,
+            onTap: () => _open(place['name'] as String),
+          ),
+        ],
+        const Divider(),
+        const SizedBox(height: 14),
+        Text(
+          'Waits and crowds are estimates from the time, holidays, weather and '
+          'visitor reports. They are not live counts. Opening hours are not '
+          'confirmed.',
+          style: text.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _PlaceRow extends StatelessWidget {
+  final Map<String, dynamic> place;
+  final VoidCallback onTap;
+
+  const _PlaceRow({required this.place, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = context.colors;
+    final open = place['open_now'] == true;
+    final level = place['crowd_level'] as String?;
+    final favourite = Auth.favourites.value.contains(place['slug']);
+    return MergeSemantics(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: place['name'] as String),
+                        if (favourite)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Icon(Icons.favorite_rounded,
+                                  size: 16,
+                                  color: colors.primary,
+                                  semanticLabel: 'Favourite'),
+                            ),
+                          ),
+                      ]),
+                      style: text.titleMedium,
+                    ),
+                    Text(
+                      open
+                          ? 'Open until ${place['closes']}'
+                          : 'Probably closed, opens ${place['opens']}',
+                      style: text.bodySmall,
+                    ),
+                  ],
+                ),
               ),
-              child: Icon(
-                Icons.arrow_forward_rounded,
-                color: accentColor,
-                size: 14,
-              ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              if (open)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('${place['wait_minutes']} min wait',
+                        style: text.titleMedium!
+                            .copyWith(color: colors.crowd(level))),
+                    Text(crowdWord(level), style: text.bodySmall),
+                  ],
+                ),
+              Icon(Icons.chevron_right_rounded, color: colors.muted),
+            ],
+          ),
         ),
       ),
     );

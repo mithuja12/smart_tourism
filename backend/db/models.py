@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey
+from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -77,6 +78,27 @@ class WaitReport(Base):
     hour: Mapped[int]  # local hour at the place
     wait_minutes: Mapped[int]
     expected_minutes: Mapped[int]  # what the rules alone estimated for that time
+
+
+class SavedTrip(Base):
+    """A plan that a signed-in user kept."""
+
+    __tablename__ = "saved_trips"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(index=True)  # from Supabase Auth
+    title: Mapped[str]
+    plan: Mapped[dict] = mapped_column(JSONB)
+    saved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Favourite(Base):
+    __tablename__ = "favourites"
+
+    user_id: Mapped[str] = mapped_column(primary_key=True)
+    place_slug: Mapped[str] = mapped_column(ForeignKey("places.slug"), primary_key=True)
 
 
 class Advice(Base):

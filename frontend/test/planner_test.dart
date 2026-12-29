@@ -1,22 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:smart_tourism/screens/home.dart';
 import 'package:smart_tourism/screens/planner.dart';
-import 'package:smart_tourism/theme.dart';
 
-Map<String, dynamic> place(String slug, String name, [String region = 'Kodaikanal']) => {
-      'slug': slug,
-      'name': name,
-      'category': 'park',
-      'region': region,
-      'region_slug': region.toLowerCase(),
-      'state': 'Tamil Nadu',
-    };
+import 'helpers.dart';
 
 final places = [
   place('bryant-park', 'Bryant Park'),
@@ -62,27 +52,7 @@ final plan = {
   'assumptions': ['Crowds are estimates.'],
 };
 
-http.Response json(Object body) => http.Response.bytes(
-      utf8.encode(jsonEncode(body)),
-      200,
-    );
-
 void main() {
-  Future<void> open(
-    WidgetTester tester,
-    Widget screen,
-    Future<http.Response> Function(http.Request) handler,
-    Future<void> Function() body,
-  ) async {
-    tester.view.physicalSize = const Size(390, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await http.runWithClient(() async {
-      await tester.pumpWidget(MaterialApp(theme: buildTheme(AppColors.light), home: screen));
-      await body();
-    }, () => MockClient(handler));
-  }
-
   testWidgets('sends the chosen days and places, then shows the plan',
       (tester) async {
     late Uri asked;
@@ -106,7 +76,7 @@ void main() {
 
       expect(find.text('Day 1 · Fri, 1 Jan 2027'), findsOneWidget);
       expect(find.textContaining("New Year's Day, Long weekend"), findsOneWidget);
-      expect(find.text('High crowd, about 38 min wait'), findsOneWidget);
+      expect(find.text('Busy, about 38 min wait'), findsOneWidget);
       expect(find.text('light rain, 16°C'), findsOneWidget);
       expect(find.text('Lunch break, 1 hour'), findsOneWidget);
       expect(find.text('1 h 18 min'), findsOneWidget);
@@ -117,6 +87,17 @@ void main() {
       await tester.tap(find.byTooltip('Fewer days'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Day 1'), findsNothing);
+    });
+  });
+
+  testWidgets('scrolls to the finished plan', (tester) async {
+    await open(tester, PlannerScreen(places: places), (_) => json(plan), () async {
+      tester.view.physicalSize = const Size(360, 640);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Create my plan'));
+      await tester.tap(find.text('Create my plan'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Estimated waiting')).dy, lessThan(300));
     });
   });
 
@@ -188,7 +169,7 @@ void main() {
   });
 
   testWidgets('switching town switches the places', (tester) async {
-    final all = [...places, place('doddabetta', 'Doddabetta Peak', 'Ooty')];
+    final all = [...places, place('doddabetta', 'Doddabetta Peak', region: 'Ooty')];
     await open(tester, PlannerScreen(places: all), (_) async => json(plan),
         () async {
       expect(find.text('Doddabetta Peak'), findsNothing);
@@ -216,8 +197,8 @@ void main() {
     await open(
       tester,
       const HomeScreen(),
-      (request) async => json(
-        request.url.path == '/places' ? places : {'ai_recommendation': 'Hi'},
+      (_) async => json(
+        {'weather': null, 'places': places},
       ),
       () async {
         await tester.pump();

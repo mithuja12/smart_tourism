@@ -1,6 +1,7 @@
 # Smart Tourism
 
-Destination intelligence for tourist places: is it worth going now, and if not, when?
+Which places in Kodaikanal are quiet right now, when the others will be, and how
+to fit them into a trip with less waiting.
 
 - `frontend/` - Flutter app (web and mobile)
 - `backend/` - FastAPI service, with Postgres for regions and places
@@ -34,7 +35,29 @@ API docs are at `/docs`.
     flutter pub get
     flutter run -d chrome --dart-define=API_URL=http://localhost:8000
 
+### Accounts
+
+Anyone can sign up with an email address or Google, through Supabase Auth.
+Signed-in users can save trips and favourite places. Guests can use everything
+else. Without these settings the app runs without accounts.
+
+- Backend: set `SUPABASE_URL=https://YOUR-PROJECT.supabase.co`.
+- App: add `--dart-define=SUPABASE_URL=...` and
+  `--dart-define=SUPABASE_KEY=...` (the publishable key, which is meant to be
+  public), and `--dart-define=GOOGLE_SIGN_IN=true` once Google is enabled in
+  Supabase.
+
 ## Data quality
+
+| Data | Source | Real? |
+| --- | --- | --- |
+| Places, locations, roads | OpenStreetMap | Yes |
+| Weather and forecast | OpenWeather | Yes, live |
+| Public holidays | `holidays` library | Yes |
+| Visitor waiting times | Reports in the app | Yes, but unverified |
+| Crowd, waiting, parking | Rules in `crowd_service.py` | **Estimates** |
+| Opening hours, popularity | Entered by hand | **Not confirmed** |
+
 
 Weather is live. Crowd, waiting time and parking are rule-based estimates, not
 measurements. Visitors can report how long they waited (`POST /reports`, needs

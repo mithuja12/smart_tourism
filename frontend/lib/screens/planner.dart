@@ -1,10 +1,13 @@
 // planner.dart
 import 'package:flutter/material.dart';
-import 'api_service.dart';
-import 'start_picker.dart';
+import '../auth.dart';
 import '../theme.dart';
+import 'api_service.dart';
+import 'sign_in.dart';
+import 'start_picker.dart';
 
 const _maxDays = 5;
+const _suggested = 6; // places selected to begin with, enough for two days
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
@@ -17,15 +20,9 @@ String _formatDate(DateTime d) =>
 String _formatTime(TimeOfDay t) =>
     '${'${t.hour}'.padLeft(2, '0')}:${'${t.minute}'.padLeft(2, '0')}';
 
-Color _crowdColor(AppColors colors, String level) => switch (level) {
-      'High' => colors.red,
-      'Medium' => colors.amber,
-      _ => colors.teal,
-    };
-
 /// Lets the user pick dates and places, then shows a timed plan for each day.
 class PlannerScreen extends StatefulWidget {
-  /// Places as returned by [ApiService.getPlaces]. Must not be empty.
+  /// Places as returned by [ApiService.getNow]. Must not be empty.
   final List<Map<String, dynamic>> places;
 
   const PlannerScreen({super.key, required this.places});
@@ -44,8 +41,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
   StartPoint? _start; // null means the town centre
 
   bool _isLoading = false;
+  bool _isSaving = false;
+  bool _isSaved = false;
   String? _error;
   Map<String, dynamic>? _plan;
+  final _result = GlobalKey();
 
   /// Region slug to name, in the order the backend sent them.
   Map<String, String> get _regions => {
@@ -62,11 +62,13 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final now = DateTime.now();
     _startDate = DateTime(now.year, now.month, now.day + 1);
     _region = widget.places.first['region_slug'] as String;
-    _selectAllPlaces();
+    _selectPlaces();
   }
 
-  void _selectAllPlaces() =>
-      _selected = {for (final p in _regionPlaces) p['slug'] as String};
+  void _selectPlaces() =>
+      _selected = {
+        for (final p in _regionPlaces.take(_suggested)) p['slug'] as String,
+      };
 
   /// Applies a change to the form. The old plan no longer matches, so drop it.
   void _change(VoidCallback update) {
@@ -136,7 +138,16 @@ class _PlannerScreenState extends State<PlannerScreen> {
         startLon: _start?.lon,
       );
       if (!mounted) return;
-      setState(() => _plan = plan);
+      setState(() {
+        _plan = plan;
+        _isSaved = false;
+      });
+      // The plan appears below the form, so bring it into view.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final result = _result.currentContext;
+        if (result == null) return;
+        Scrollable.ensureVisible(result, duration: const Duration(milliseconds: 300));
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -145,20 +156,39 @@ class _PlannerScreenState extends State<PlannerScreen> {
     }
   }
 
+  /// Saves the plan, after signing in if needed.
+  Future<void> _save() async {
+    final plan = _plan!;
+    if (Auth.user.value == null) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+      );
+      if (!mounted || Auth.user.value == null) return;
+    }
+    setState(() => _isSaving = true);
+    String message = 'Trip saved. Find it under your account.';
+    try {
+      await ApiService.saveTrip(
+        '${plan['region']}, ${_formatDate(_startDate)}',
+        plan,
+      );
+      if (mounted) setState(() => _isSaved = true);
+    } catch (e) {
+      message = e.toString();
+    }
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = _plan;
     return Scaffold(
       backgroundColor: context.colors.background,
-      appBar: AppBar(
-        backgroundColor: context.colors.background,
-        surfaceTintColor: Colors.transparent,
-        foregroundColor: context.colors.text,
-        title: const Text(
-          'Plan a trip',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Plan a trip')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
         child: Center(
@@ -174,10 +204,20 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   Text(
                     _error!,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: context.colors.red, fontSize: 13),
+                    style: TextStyle(color: context.colors.busy, fontSize: 15),
                   ),
                 ],
-                if (plan != null) ..._buildPlan(plan),
+                if (plan != null) ...[
+                  PlanView(key: _result, plan: plan),
+                  if (Auth.enabled) ...[
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: _isSaving || _isSaved ? null : _save,
+                      icon: const Icon(Icons.bookmark_border_rounded, size: 20),
+                      label: Text(_isSaved ? 'Saved to your account' : 'Save this trip'),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
@@ -205,7 +245,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                     onSelected: (_) => _change(() {
                       _region = entry.key;
                       _start = null;
-                      _selectAllPlaces();
+                      _selectPlaces();
                     }),
                   ),
               ],
@@ -323,12 +363,22 @@ class _PlannerScreenState extends State<PlannerScreen> {
       ),
     );
   }
+}
 
-  List<Widget> _buildPlan(Map<String, dynamic> plan) {
+/// A finished plan, with one card per day.
+class PlanView extends StatelessWidget {
+  final Map<String, dynamic> plan;
+
+  const PlanView({super.key, required this.plan});
+
+  @override
+  Widget build(BuildContext context) {
     final days = (plan['days'] as List).cast<Map<String, dynamic>>();
     final missed = (plan['not_scheduled'] as List).cast<String>();
     final notes = (plan['assumptions'] as List).cast<String>();
-    return [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
       const SizedBox(height: 24),
       Row(
         children: [
@@ -352,11 +402,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
       if (missed.isNotEmpty) ...[
         const SizedBox(height: 14),
         _Card(
-          borderColor: context.colors.amber,
+          borderColor: context.colors.moderate,
           child: Text(
             'Not enough time for: ${missed.join(', ')}. '
             'Try adding a day, longer hours or fewer places.',
-            style: TextStyle(color: context.colors.text, fontSize: 13, height: 1.4),
+            style: TextStyle(color: context.colors.text, fontSize: 15, height: 1.4),
           ),
         ),
       ],
@@ -367,9 +417,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
       const SizedBox(height: 18),
       Text(
         '${notes.join('\n')}\n© OpenStreetMap contributors',
-        style: TextStyle(color: context.colors.muted, fontSize: 11, height: 1.5),
+        style: TextStyle(color: context.colors.muted, fontSize: 14, height: 1.5),
       ),
-    ];
+    ]);
   }
 }
 
@@ -391,7 +441,7 @@ class _DayCard extends StatelessWidget {
             'Day $number · ${_formatDate(DateTime.parse(day['date'] as String))}',
             style: TextStyle(
               color: context.colors.text,
-              fontSize: 15,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -399,7 +449,7 @@ class _DayCard extends StatelessWidget {
             const SizedBox(height: 6),
             _IconText(
               icon: Icons.warning_amber_rounded,
-              color: context.colors.amber,
+              color: context.colors.moderate,
               text: 'Expect crowds: ${busy.join(', ')}',
             ),
           ],
@@ -407,7 +457,7 @@ class _DayCard extends StatelessWidget {
           if (stops.isEmpty)
             Text(
               'Nothing scheduled. This day is free.',
-              style: TextStyle(color: context.colors.muted, fontSize: 13),
+              style: TextStyle(color: context.colors.muted, fontSize: 15),
             )
           else ...[
             _IconText(
@@ -457,9 +507,9 @@ class _Stop extends StatelessWidget {
                 child: Text(
                   stop['arrive'] as String,
                   style: TextStyle(
-                    color: context.colors.teal,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                    color: context.colors.primary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -471,15 +521,15 @@ class _Stop extends StatelessWidget {
                       stop['name'] as String,
                       style: TextStyle(
                         color: context.colors.text,
-                        fontSize: 14,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 5),
                     _IconText(
                       icon: Icons.people_rounded,
-                      color: _crowdColor(context.colors, level),
-                      text: '$level crowd, about ${stop['wait_minutes']} min wait',
+                      color: context.colors.crowd(level),
+                      text: '${crowdWord(level)}, about ${stop['wait_minutes']} min wait',
                     ),
                     if (weather != null)
                       _IconText(
@@ -494,7 +544,7 @@ class _Stop extends StatelessWidget {
                     if (note.isNotEmpty)
                       _IconText(
                         icon: Icons.info_outline_rounded,
-                        color: context.colors.amber,
+                        color: context.colors.moderate,
                         text: note,
                       ),
                   ],
@@ -522,7 +572,7 @@ class _Total extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: context.colors.teal, size: 18),
+          Icon(icon, color: context.colors.primary, size: 18),
           const SizedBox(height: 8),
           Text(
             hours == 0 ? '$minutes min' : '$hours h ${minutes % 60} min',
@@ -532,7 +582,7 @@ class _Total extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
-          Text(label, style: TextStyle(color: context.colors.muted, fontSize: 11)),
+          Text(label, style: TextStyle(color: context.colors.muted, fontSize: 14)),
         ],
       ),
     );
@@ -550,7 +600,7 @@ class _Card extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: context.colors.surface,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor ?? context.colors.border),
         ),
         child: child,
@@ -569,7 +619,7 @@ class _Label extends StatelessWidget {
           text,
           style: TextStyle(
             color: context.colors.muted,
-            fontSize: 12,
+            fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -591,7 +641,7 @@ class _IconText extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Icon(icon, size: 14, color: color ?? context.colors.muted),
+              child: Icon(icon, size: 18, color: color ?? context.colors.muted),
             ),
             const SizedBox(width: 6),
             Expanded(
@@ -599,7 +649,7 @@ class _IconText extends StatelessWidget {
                 text,
                 style: TextStyle(
                   color: color ?? context.colors.muted,
-                  fontSize: 12.5,
+                  fontSize: 15,
                   height: 1.4,
                 ),
               ),

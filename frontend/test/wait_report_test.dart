@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:smart_tourism/screens/destination.dart';
-import 'package:smart_tourism/theme.dart';
+
+import 'helpers.dart';
 
 Map<String, dynamic> crowd(int percentage, String level, String wait, int reports) => {
       'crowd_percentage': percentage,
@@ -17,48 +17,48 @@ Map<String, dynamic> crowd(int percentage, String level, String wait, int report
     };
 
 void main() {
-  Future<void> open(
+  Future<void> openPlace(
     WidgetTester tester,
-    Future<http.Response> Function(http.Request) report,
+    http.Response Function(http.Request) report,
     Future<void> Function() body,
-  ) async {
-    tester.view.physicalSize = const Size(390, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await http.runWithClient(() async {
-      await tester.pumpWidget(MaterialApp(
-        theme: buildTheme(AppColors.light),
-        home: const DestinationScreen(destinationName: 'Bryant Park'),
-      ));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
-      await body();
-    }, () => MockClient((request) async {
-          if (request.method == 'POST') return report(request);
-          return http.Response(
-            jsonEncode({
-              'weather': {'temperature': 18, 'humidity': 80, 'condition': 'Clouds'},
-              'crowd': crowd(20, 'Low', '5-10 min', 0),
-              'ai_recommendation': 'Go early.',
-              'open_now': false,
-              'opens': '09:00',
-              'closes': '18:00',
-            }),
-            200,
-          );
-        }));
-  }
+  ) =>
+      open(tester, const DestinationScreen(destinationName: 'Bryant Park'),
+          (request) {
+        if (request.method == 'POST') return report(request);
+        return json({
+          'slug': 'bryant-park',
+          'weather': {'temperature': 18, 'humidity': 80, 'condition': 'Clouds'},
+          'crowd': crowd(20, 'Low', '5-10 min', 0),
+          'ai_recommendation': 'Go early.',
+          'ai_source': 'gemini',
+          'open_now': true,
+          'opens': '09:00',
+          'closes': '18:00',
+          'outlook': {
+            'day': 'today',
+            'current_hour': 10,
+            'hours': [
+              for (var hour = 9; hour < 18; hour++)
+                {
+                  'hour': hour,
+                  'crowd_level': hour < 12 ? 'Low' : 'High',
+                  'crowd_percentage': hour * 5,
+                  'wait_minutes': hour < 12 ? 8 : 38,
+                },
+            ],
+            'best': {'hour': 11, 'wait_minutes': 8},
+          },
+        });
+      }, body);
 
-  // The screen has endless animations, so pumpAndSettle would never finish.
   Future<void> tap(WidgetTester tester, String label) async {
     await tester.tap(find.text(label));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('sends the wait and shows the updated estimate', (tester) async {
     late http.Request sent;
-    await open(tester, (request) async {
+    await openPlace(tester, (request) {
       sent = request;
       return http.Response(
         jsonEncode({
@@ -73,10 +73,13 @@ void main() {
       expect(find.textContaining('No visitor reports'), findsOneWidget);
       expect(find.textContaining('Go here instead'), findsNothing);
       expect(find.textContaining('09:00 to 18:00 (not confirmed)'), findsOneWidget);
+      expect(find.text('Quiet now'), findsOneWidget);
+      expect(find.text('Quietest around 11:00, about 8 min wait.'), findsOneWidget);
+      expect(find.text('Written by AI from the details above.'), findsOneWidget);
       await tap(tester, 'How long did you wait?');
       expect(
         tester
-            .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Send'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Send'))
             .enabled,
         isFalse,
       );
@@ -90,10 +93,10 @@ void main() {
       expect(find.text('Send'), findsNothing);
       expect(find.textContaining('Thank you'), findsOneWidget);
       expect(find.textContaining('~32 min'), findsWidgets);
-      expect(find.text('Estimate, adjusted using 1 visitor report.'), findsOneWidget);
+      expect(find.text('An estimate, adjusted using 1 visitor report.'), findsOneWidget);
 
       expect(find.textContaining('Go here instead'), findsOneWidget);
-      expect(find.text('About 14 min drive, 8 min wait (estimates)'), findsOneWidget);
+      expect(find.text('About 14 min drive, 8 min wait'), findsOneWidget);
       await tap(tester, 'Pine Forest');
       expect(
         tester
@@ -105,7 +108,7 @@ void main() {
   });
 
   testWidgets('keeps the form open when sending fails', (tester) async {
-    await open(tester, (_) async => http.Response('', 429), () async {
+    await openPlace(tester, (_) => http.Response('', 429), () async {
       await tap(tester, 'How long did you wait?');
       await tap(tester, 'No wait');
       await tap(tester, 'Send');

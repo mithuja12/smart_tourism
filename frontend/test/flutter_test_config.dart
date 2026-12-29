@@ -21,6 +21,13 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   }
 
   await load('Roboto', ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']);
+  final mukta = FontLoader('HindMadurai');
+  for (final weight in ['Regular', 'SemiBold', 'Bold']) {
+    mukta.addFont(File('assets/fonts/HindMadurai-$weight.ttf')
+        .readAsBytes()
+        .then(ByteData.sublistView));
+  }
+  await mukta.load();
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
   await testMain();
 }

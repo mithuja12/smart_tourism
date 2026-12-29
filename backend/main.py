@@ -1,17 +1,23 @@
+import json
 from datetime import date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import OperationalError
 
+from db.session import database_url
+from services import account_service
 from services.advice_service import get_advice
 from services.alternative_service import find_alternatives
+from services.auth_service import User
 from services.crowd_service import estimate_crowd
+from services.lookup_service import look_up
+from services.outlook_service import hourly_outlook
 from services.place_service import find_place, is_open, list_places, travel_times
 from services.planner_service import build_plan
 from services.report_service import (
@@ -23,6 +29,8 @@ from services.report_service import (
 from services.search_service import SearchError, search_near
 from services.weather_service import WeatherError, get_forecast, get_weather
 
+MAX_PLAN_BYTES = 100_000
+
 load_dotenv()
 
 app = FastAPI(
@@ -33,7 +41,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Public API without cookies
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -84,13 +92,46 @@ def home():
     return {"message": "Smart Tourism AI Backend is Running!"}
 
 
-@app.get("/places")
-def places():
-    public = (
+def _public(place):
+    keys = (
         "slug", "name", "category", "region", "region_slug", "state", "lat", "lon",
         "opens", "closes", "hours_verified", "visit_minutes", "note",
     )
-    return [{key: place[key] for key in public} for place in list_places()]
+    return {key: place[key] for key in keys}
+
+
+def _forecast_or_empty(place):
+    try:
+        return get_forecast(place["weather_query"])
+    except WeatherError:
+        return []  # still useful without weather
+
+
+@app.get("/places")
+def places():
+    return [_public(place) for place in list_places()]
+
+
+@app.get("/now")
+def now_in(region: str):
+    """Every place in a region with its estimate for this moment."""
+    found = _region_or_404(region)
+    try:
+        current = get_weather(found[0]["weather_query"])
+    except WeatherError:
+        current = None  # the list is still useful without weather
+    now, learned = _local_now(found[0]), corrections()
+    result = []
+    for place in found:
+        crowd = estimate_crowd(now, place, current["condition"] if current else "", learned)
+        result.append({
+            **_public(place),
+            "open_now": is_open(place, now),
+            "crowd_level": crowd["crowd_level"],
+            "crowd_percentage": crowd["crowd_percentage"],
+            "wait_minutes": crowd["wait_minutes"],
+        })
+    return {"weather": current, "places": result}
 
 
 @app.get("/weather")
@@ -113,6 +154,10 @@ def tourism(destination: str):
     advice, advice_source = get_advice(place, now, current_crowd, current_weather)
     return {
         "destination": place["name"],
+        "slug": place["slug"],
+        "note": place["note"],
+        "visit_minutes": place["visit_minutes"],
+        "outlook": hourly_outlook(place, now, _forecast_or_empty(place), corrections()),
         "city": place["region"],
         "weather": current_weather,
         "open_now": is_open(place, now),
@@ -143,12 +188,21 @@ def search(region: str, q: Annotated[str, Query(max_length=100)]):
     return search_near(town["region_slug"], town["region_lat"], town["region_lon"], q.strip())
 
 
+@app.get("/lookup")
+def lookup(region: str, q: Annotated[str, Query(max_length=100)]):
+    """What a search that matched nothing may have meant."""
+    places = _region_or_404(region)
+    if len(q.strip()) < 3:
+        raise HTTPException(422, "Type at least 3 letters")
+    return look_up(q.strip(), places)
+
+
 @app.get("/plan")
 def plan(
     region: str,
     start_date: date,
     days: Annotated[int, Query(ge=1, le=5)] = 2,
-    place: Annotated[list[str] | None, Query(max_length=15)] = None,
+    place: Annotated[list[str] | None, Query(max_length=30)] = None,
     day_start: time = time(8, 0),
     day_end: time = time(18, 30),
     start_lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
@@ -179,10 +233,7 @@ def plan(
         if start_lat is None
         else (start_lat, start_lon)
     )
-    try:
-        forecast = get_forecast(first["weather_query"])
-    except WeatherError:
-        forecast = []  # still useful without weather
+    forecast = _forecast_or_empty(first)
     return {
         "region": first["region"],
         **build_plan(chosen, travel_times(), forecast, start, mornings, day_end, corrections()),
@@ -218,3 +269,55 @@ def report_wait(report: WaitReportIn, request: Request):
     )
     crowd = estimate_crowd(now, place, condition, corrections())
     return {"crowd": crowd, "alternatives": _alternatives(place, crowd, now, condition)}
+
+
+def _needs_database():
+    if not database_url():
+        raise HTTPException(503, "Accounts need a database")
+
+
+account = APIRouter(prefix="/me", dependencies=[Depends(_needs_database)])
+
+
+class TripIn(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    plan: dict
+
+
+@account.get("/trips")
+def my_trips(user: User):
+    return account_service.list_trips(user)
+
+
+@account.post("/trips", status_code=201)
+def save_my_trip(trip: TripIn, user: User):
+    if len(json.dumps(trip.plan)) > MAX_PLAN_BYTES:
+        raise HTTPException(413, "This trip is too large to save")
+    try:
+        return {"id": account_service.save_trip(user, trip.title, trip.plan)}
+    except account_service.TooManyTrips:
+        raise HTTPException(409, "You have too many saved trips. Delete one first.") from None
+
+
+@account.delete("/trips/{trip_id}", status_code=204)
+def delete_my_trip(trip_id: int, user: User):
+    if not account_service.delete_trip(user, trip_id):
+        raise HTTPException(404, "Trip not found")
+
+
+@account.get("/favourites")
+def my_favourites(user: User):
+    return account_service.list_favourites(user)
+
+
+@account.put("/favourites/{slug}", status_code=204)
+def add_my_favourite(slug: str, user: User):
+    account_service.set_favourite(user, _place_or_404(slug)["slug"], True)
+
+
+@account.delete("/favourites/{slug}", status_code=204)
+def remove_my_favourite(slug: str, user: User):
+    account_service.set_favourite(user, slug, False)
+
+
+app.include_router(account)

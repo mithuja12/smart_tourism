@@ -33,7 +33,7 @@ def client(request, monkeypatch):
             pytest.skip("TEST_DATABASE_URL is not set")
         monkeypatch.setenv("DATABASE_URL", TEST_DB)
         seed(get_engine())
-        assert seed(get_engine()) == 5  # running it twice must not duplicate rows
+        assert seed(get_engine()) == 19  # running it twice must not duplicate rows
         with Session(get_engine()) as session, session.begin():
             assert session.scalar(select(func.count()).select_from(Season)) == 2
             session.execute(delete(Advice))
@@ -42,12 +42,13 @@ def client(request, monkeypatch):
         monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(main, "get_weather", lambda city: WEATHER)
+    monkeypatch.setattr(main, "get_forecast", lambda city: [])
     return TestClient(main.app)
 
 
 def test_places(client):
     names = [p["name"] for p in client.get("/places").json()]
-    assert len(names) == 5
+    assert len(names) == len(set(names)) == 19
     assert "Coaker's Walk" in names
 
 

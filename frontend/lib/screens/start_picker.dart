@@ -101,7 +101,7 @@ class _StartPickerState extends State<_StartPicker> {
                 suffixIcon: IconButton(
                   tooltip: 'Search',
                   onPressed: _search,
-                  icon: Icon(Icons.search_rounded, color: colors.teal),
+                  icon: Icon(Icons.search_rounded, color: colors.primary),
                 ),
               ),
             ),
@@ -121,7 +121,7 @@ class _StartPickerState extends State<_StartPicker> {
                 color: Colors.transparent,
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.place_rounded, color: colors.teal),
+                  leading: Icon(Icons.place_rounded, color: colors.primary),
                   title: Text(result['name'] as String),
                   subtitle: Text(
                     result['address'] as String,
@@ -138,7 +138,7 @@ class _StartPickerState extends State<_StartPicker> {
             const SizedBox(height: 14),
             Text(
               'Search by OpenStreetMap. © OpenStreetMap contributors',
-              style: TextStyle(color: colors.muted, fontSize: 11),
+              style: text.bodySmall,
             ),
           ],
         ),

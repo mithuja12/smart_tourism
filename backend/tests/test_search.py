@@ -57,3 +57,24 @@ def test_start_and_hours_change_the_plan(client):
     usual = client.get("/plan", params=ask).json()["days"][0]
     assert day["leave_at"] == "10:00" and day["back_by"] <= "16:00"
     assert day["stops"][0]["drive_minutes"] > usual["stops"][0]["drive_minutes"]
+
+
+def test_lookup_suggests_names_then_the_map(client, monkeypatch):
+    calls = []
+
+    def request(query, lat, lon):
+        calls.append(query)
+        return [ITEM] if "hotel" in query else []
+
+    monkeypatch.setattr(search_service, "_request", request)
+    look = lambda q: client.get("/lookup", params={"region": "kodaikanal", "q": q}).json()
+    assert look("briant park")["did_you_mean"][0] == "Bryant Park"
+    assert look("piller")["did_you_mean"] == ["Pillar Rocks"]
+    assert calls == []  # the map is not needed for a typo
+
+    found = look("hill hotel")
+    assert found["did_you_mean"] == []
+    assert found["on_map"][0]["name"] == "Hill Hotel"
+    assert found["on_map"][0]["nearest"] == "Bryant Park"
+    assert found["on_map"][0]["nearest_km"] < 1
+    assert look("Eiffel Tower") == {"did_you_mean": [], "on_map": []}
