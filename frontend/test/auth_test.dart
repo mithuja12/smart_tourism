@@ -145,4 +145,12 @@ void main() {
       expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
     });
   });
+
+  test('explains links that did not sign the user in', () {
+    String? explain(String url) => Auth.explainLink(Uri.parse(url));
+    expect(explain('http://localhost:3000/'), isNull);
+    expect(explain('http://localhost:3000/?code=abc'), contains('is confirmed'));
+    expect(explain('http://localhost:3000/#error=access_denied&error_code=otp_expired'),
+        contains('expired'));
+  });
 }

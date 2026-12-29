@@ -33,7 +33,24 @@ class Auth {
   static final user = ValueNotifier<AppUser?>(null);
   static final guest = ValueNotifier(false);
   static final favourites = ValueNotifier<Set<String>>(const {});
+
+  /// What to tell someone who arrived from an email link but is not signed in.
+  static final linkNotice = ValueNotifier<String?>(null);
   static StreamSubscription<AppUser?>? _subscription;
+
+  /// Explains the address that Supabase sent the user back to.
+  static String? explainLink(Uri address) {
+    final link = '${address.query}&${address.fragment}';
+    if (link.contains('error_code=') || link.contains('error=')) {
+      return 'That link has expired or was already used. If you have confirmed '
+          'your email address, sign in below.';
+    }
+    if (link.contains('code=')) {
+      return 'If you came from a confirmation email, your address is confirmed. '
+          'Sign in below.';
+    }
+    return null;
+  }
 
   static bool get enabled => backend != null;
 
@@ -43,6 +60,9 @@ class Auth {
     if (url.isEmpty || key.isEmpty) return;
     try {
       final saved = await SharedPreferences.getInstance();
+      linkNotice.value = Uri.base.toString().contains('error')
+          ? explainLink(Uri.base)
+          : null;
       guest.value = saved.getBool(_guestKey) ?? false;
       await Supabase.initialize(url: url, publishableKey: key);
       use(_SupabaseBackend());
@@ -61,7 +81,10 @@ class Auth {
       favourites.value = const {};
       user.value = next;
       if (next != null) _loadFavourites(next);
-    }, onError: (_) {}); // for example an expired link; the user can sign in again
+    }, onError: (_) {
+      // For example an expired link, or one opened in another browser.
+      linkNotice.value = explainLink(Uri.base);
+    });
   }
 
   static Future<void> _loadFavourites(AppUser owner) async {

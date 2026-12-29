@@ -41,6 +41,9 @@ Anyone can sign up with an email address or Google, through Supabase Auth.
 Signed-in users can save trips and favourite places. Guests can use everything
 else. Without these settings the sign-in page says accounts are not connected.
 
+- Supabase: under Authentication, URL Configuration, set the Site URL to the
+  live site and add any local address to the redirect URLs. Otherwise links in
+  confirmation emails open a page that does not exist.
 - Backend: set `SUPABASE_URL=https://YOUR-PROJECT.supabase.co`.
 - App: add `--dart-define=SUPABASE_URL=...` and
   `--dart-define=SUPABASE_KEY=...` (the publishable key, which is meant to be
@@ -70,7 +73,7 @@ allowance for traffic. Place locations and driving times come from OpenStreetMap
 
 Photos in `frontend/assets/places/` are from Wikimedia Commons under Creative
 Commons licences. Authors and links are in `frontend/lib/photo_list.dart` and
-in the app under "Photo credits". Places without a confirmed photo show an icon.
+in the app under "Photo credits". Places without a confirmed photo show a drawing.
 
 `generate_dataset.py`, `train_model.py`, `models/` and
 `data/crowd_data.csv` belong to the earlier model, which was trained on random

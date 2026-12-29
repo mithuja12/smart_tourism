@@ -91,26 +91,10 @@ class _DestinationScreenState extends State<DestinationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(
-                  height: isWide(context) ? 340 : 200,
-                  child: data == null
-                      ? ColoredBox(color: context.colors.border)
-                      : PlacePhoto(
-                          slug: slug,
-                          category: data['category'] as String?,
-                        ),
-                ),
-              ),
-              if (photos[slug] != null) PhotoCredit(photo: photos[slug]!),
-              const SizedBox(height: 16),
-              Semantics(
-                header: true,
-                child: Text(widget.destinationName,
-                    style: Theme.of(context).textTheme.displaySmall),
-              ),
-              const SizedBox(height: 12),
+              if (data == null || !isWide(context)) ...[
+                if (data != null) _buildPhoto(data),
+                _buildTitle(),
+              ],
               if (data != null)
                 _buildDetails(data)
               else if (_error != null) ...[
@@ -126,6 +110,36 @@ class _DestinationScreenState extends State<DestinationScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildTitle() => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 12),
+        child: Semantics(
+          header: true,
+          child: Text(widget.destinationName,
+              style: Theme.of(context).textTheme.displaySmall),
+        ),
+      );
+
+  Widget _buildPhoto(Map<String, dynamic> data) {
+    final photo = photos[data['slug']];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: AspectRatio(
+            aspectRatio: 3 / 2,
+            child: PlacePhoto(
+              slug: data['slug'] as String?,
+              category: data['category'] as String?,
+              large: true,
+            ),
+          ),
+        ),
+        if (photo != null) PhotoCredit(photo: photo),
+      ],
     );
   }
 
@@ -257,14 +271,22 @@ class _DestinationScreenState extends State<DestinationScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(flex: 3, child: column([now, ?hours, panel(advice)])),
+        Expanded(flex: 3, child: column([
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [_buildTitle(), now],
+          ),
+          ...report,
+          ?hours,
+          panel(advice),
+        ])),
         const SizedBox(width: 24),
         Expanded(
           flex: 2,
           child: column([
+            _buildPhoto(data),
             if (others.isNotEmpty) panel(instead),
             panel(facts),
-            ...report,
           ]),
         ),
       ],

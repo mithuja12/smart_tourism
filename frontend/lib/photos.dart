@@ -1,6 +1,7 @@
 // photos.dart
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'hill_scene.dart';
 import 'photo_list.dart';
 import 'theme.dart';
 
@@ -27,27 +28,41 @@ const _icons = {
   'museum': Icons.museum_rounded,
 };
 
-/// Fills its space with the photo of a place, or an icon if there is none.
+/// Fills its space with the photo of a place, or drawn hills if there is none.
 /// Decorative, because the name is always written next to it.
 class PlacePhoto extends StatelessWidget {
   final String? slug;
   final String? category;
 
-  const PlacePhoto({super.key, required this.slug, this.category});
+  /// Uses the full-size file, for photos wider than a card.
+  final bool large;
+
+  const PlacePhoto({
+    super.key,
+    required this.slug,
+    this.category,
+    this.large = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final icon = ColoredBox(
-      color: Color.alphaBlend(colors.quiet.withAlpha(46), colors.surface),
-      child: Center(
-        child: Icon(_icons[category] ?? Icons.landscape_rounded,
-            size: 32, color: colors.quiet),
+    final icon = ClipRect(
+      child: CustomPaint(
+        painter: HillPainter(
+          time: const AlwaysStoppedAnimation(0.2),
+          dark: colors.isDark,
+        ),
+        child: Center(
+          child: Icon(_icons[category] ?? Icons.landscape_rounded,
+              size: 32, color: colors.text),
+        ),
       ),
     );
     if (!photos.containsKey(slug)) return icon;
     return Image.asset(
-      'assets/places/$slug.jpg',
+      'assets/places/${large ? 'large' : 'small'}/$slug.jpg',
+      filterQuality: FilterQuality.medium,
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,

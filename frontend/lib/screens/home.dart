@@ -1,6 +1,7 @@
 // home.dart
 import 'package:flutter/material.dart';
 import '../auth.dart';
+import '../hill_scene.dart';
 import '../layout.dart';
 import '../photos.dart';
 import '../theme.dart';
@@ -150,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// The lake, with the question the app answers and the two ways to start.
+  /// The hills, with the question the app answers and the two ways to start.
   Widget _buildHero() {
     final text = Theme.of(context).textTheme;
     final wide = isWide(context);
@@ -182,15 +183,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     return Stack(
       children: [
-        const Positioned.fill(child: ColoredBox(color: Color(0xFF14231C))),
-        const Positioned.fill(
-          child: ExcludeSemantics(child: PlacePhoto(slug: heroPhoto)),
-        ),
-        // Darkens the photo so that white text is readable on any part of it.
-        const Positioned.fill(child: ColoredBox(color: Color(0x8C0B1510))),
+        const Positioned.fill(child: HillScene()),
         PageWidth(
           child: Padding(
-            padding: EdgeInsets.symmetric(vertical: wide ? 64 : 32),
+            padding: EdgeInsets.only(top: wide ? 52 : 28, bottom: wide ? 84 : 56),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -199,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Text(
                     'Where to go in Kodaikanal right now',
                     style: text.displaySmall!
-                        .copyWith(color: Colors.white, fontSize: wide ? 46 : 32),
+                        .copyWith(fontSize: wide ? 46 : 32),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -209,10 +205,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       : '${(weather['temperature'] as num).round()}°C, '
                           '${weather['description']}. Shortest estimated wait first.',
                   style: text.bodyLarge!
-                      .copyWith(color: Colors.white, fontSize: wide ? 18 : 16),
+                      .copyWith(
+                          color: context.colors.text, fontSize: wide ? 18 : 16),
                 ),
                 if (_places.isNotEmpty) ...[
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   if (wide)
                     Row(children: [
                       SizedBox(width: 520, child: search),
@@ -230,6 +227,37 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  /// The answer in one tap: the open place with the shortest wait.
+  Widget _buildBest() {
+    final open = _places.where((p) => p['open_now'] == true).toList()
+      ..sort((a, b) =>
+          (a['wait_minutes'] as int).compareTo(b['wait_minutes'] as int));
+    if (open.isEmpty) return const SizedBox.shrink();
+    final best = open.first;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Panel(
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 20,
+          runSpacing: 8,
+          children: [
+            Text(
+              'Not sure? Start with the shortest wait, about '
+              '${best['wait_minutes']} min.',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            OutlinedButton(
+              onPressed: () => _open(best['name'] as String),
+              child: const Text('Show me'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -254,6 +282,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_search.text.isEmpty) _buildBest(),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(

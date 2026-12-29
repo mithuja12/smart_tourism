@@ -1,8 +1,8 @@
 // sign_in.dart
 import 'package:flutter/material.dart';
 import '../auth.dart';
+import '../hill_scene.dart';
 import '../layout.dart';
-import '../photos.dart';
 import '../theme.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -33,11 +33,14 @@ class _SignInScreenState extends State<SignInScreen> {
   void initState() {
     super.initState();
     Auth.user.addListener(_onUser);
+    Auth.linkNotice.addListener(_onLink);
+    _notice = Auth.linkNotice.value;
   }
 
   @override
   void dispose() {
     Auth.user.removeListener(_onUser);
+    Auth.linkNotice.removeListener(_onLink);
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -48,6 +51,10 @@ class _SignInScreenState extends State<SignInScreen> {
     if (Auth.user.value != null && !widget.first && mounted) {
       Navigator.pop(context);
     }
+  }
+
+  void _onLink() {
+    if (mounted) setState(() => _notice = Auth.linkNotice.value);
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -85,13 +92,20 @@ class _SignInScreenState extends State<SignInScreen> {
     return Scaffold(
       appBar: AppBar(actions: const [ThemeToggleButton(), SizedBox(width: 8)]),
       body: !isWide(context)
-          ? _buildForm()
+          ? Column(
+              children: [
+                const SizedBox(
+                  height: 150,
+                  width: double.infinity,
+                  child: HillScene(),
+                ),
+                Expanded(child: _buildForm()),
+              ],
+            )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Expanded(
-                  child: ExcludeSemantics(child: PlacePhoto(slug: heroPhoto)),
-                ),
+                const Expanded(child: HillScene(lake: true)),
                 Expanded(child: Center(child: _buildForm())),
               ],
             ),

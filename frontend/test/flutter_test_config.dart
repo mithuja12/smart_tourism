@@ -7,7 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// Uses the real app fonts, because the default test font is much wider and
 /// reports overflows that users would never see.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  // Holds the animated hills still, so that pumpAndSettle can finish.
+  TestWidgetsFlutterBinding.ensureInitialized()
+      .platformDispatcher
+      .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+    disableAnimations: true,
+  );
   final fonts =
       '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
   Future<void> load(String family, List<String> files) {

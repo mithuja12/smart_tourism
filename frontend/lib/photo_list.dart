@@ -1,27 +1,24 @@
 import 'photos.dart';
 
-/// Shown behind the main heading and beside the sign-in form.
-const heroPhoto = 'kodaikanal-lake';
-
-/// Photos in assets/places/, by place slug.
+/// Photos in assets/places/large/ and small/, by place slug.
 const photos = <String, Photo>{
   'coakers-walk': Photo(
-    'Kodaikanal Coaker\'s Walk',
-    'Jbuchholz',
+    'Hillview of Kodaikanal from Coaker\'s Walk',
+    'KARTY JazZ',
     'CC BY-SA 4.0',
-    'https://commons.wikimedia.org/wiki/File:Kodaikanal_Coaker%27s_Walk.JPG',
+    'https://commons.wikimedia.org/wiki/File:Hillview_of_Kodaikanal_from_Coaker%27s_Walk.jpg',
   ),
   'bryant-park': Photo(
-    'Bryant park kodaikanal',
-    'Challiyan at Malayalam Wikipedia',
-    'CC BY 3.0',
-    'https://commons.wikimedia.org/wiki/File:Bryant_park_kodaikanal.jpg',
+    'Bryant Park, Kodaikanal 1',
+    'Ishfaq Shams',
+    'CC BY-SA 3.0',
+    'https://commons.wikimedia.org/wiki/File:Bryant_Park,_Kodaikanal_1.jpg',
   ),
   'silver-cascade-falls': Photo(
-    'SilverCascadeFalls,Kodaikanal',
-    'Aruna at Malayalam Wikipedia',
-    'CC BY-SA 3.0',
-    'https://commons.wikimedia.org/wiki/File:SilverCascadeFalls,Kodaikanal.JPG',
+    'Silver Cascade Kodaikanal',
+    'R.K.PRAGADHEESH',
+    'CC BY-SA 4.0',
+    'https://commons.wikimedia.org/wiki/File:Silver_Cascade_Kodaikanal.jpg',
   ),
   'guna-caves': Photo(
     'Guna Caves, Pillar Rocks, Kodaikanal, Tamil Nadu - vrtmrtn2k26 (3)',
@@ -30,10 +27,10 @@ const photos = <String, Photo>{
     'https://commons.wikimedia.org/wiki/File:Guna_Caves,_Pillar_Rocks,_Kodaikanal,_Tamil_Nadu_-_vrtmrtn2k26_(3).jpg',
   ),
   'pine-forest': Photo(
-    'Pine forest, Kodaikanal, Tamil Nadu',
-    'Sinash',
-    'CC BY-SA 4.0',
-    'https://commons.wikimedia.org/wiki/File:Pine_forest,_Kodaikanal,_Tamil_Nadu.jpg',
+    'Kodai-Monoculture pine forest',
+    'Marcus334',
+    'CC BY-SA 3.0',
+    'https://commons.wikimedia.org/wiki/File:Kodai-Monoculture_pine_forest.JPG',
   ),
   'kodaikanal-lake': Photo(
     'Reflection at Kodaikanal Lake',
@@ -72,16 +69,10 @@ const photos = <String, Photo>{
     'https://commons.wikimedia.org/wiki/File:BERIJAM_LAKE.jpg',
   ),
   'bear-shola-falls': Photo(
-    'BearShola',
-    'Nijumania (talk)',
+    'BearSholaFalls,Kodaikanal',
+    'Aruna at Malayalam Wikipedia',
     'CC BY-SA 3.0',
-    'https://commons.wikimedia.org/wiki/File:BearShola.jpg',
-  ),
-  'chettiar-park': Photo(
-    'Golden Straw flower',
-    'Dheeraj Madala',
-    'CC BY-SA 4.0',
-    'https://commons.wikimedia.org/wiki/File:Golden_Straw_flower.jpg',
+    'https://commons.wikimedia.org/wiki/File:BearSholaFalls,Kodaikanal.JPG',
   ),
   'kurinji-andavar-temple': Photo(
     'Kurinji Andavar Temple 03',
@@ -90,10 +81,10 @@ const photos = <String, Photo>{
     'https://commons.wikimedia.org/wiki/File:Kurinji_Andavar_Temple_03.jpg',
   ),
   'observatory-museum': Photo(
-    'Kodaikanal Observatory',
-    'Anirvan Shukla',
-    'CC BY-SA 3.0',
-    'https://commons.wikimedia.org/wiki/File:Kodaikanal_Observatory.jpg',
+    'Kodaikanal Solar Observatory-05247',
+    'Rainer Halama',
+    'CC BY-SA 4.0',
+    'https://commons.wikimedia.org/wiki/File:Kodaikanal_Solar_Observatory-05247.jpg',
   ),
   'shenbaganur-museum': Photo(
     'Kodaikanal-Sacred Heart Convent-Museum of Natural History-04714',
