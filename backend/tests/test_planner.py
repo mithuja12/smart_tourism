@@ -92,6 +92,41 @@ def test_fifteen_places_stay_fast():
     assert clock.perf_counter() - began < 8
 
 
+def test_comparison_only_claims_a_saving_for_the_same_places():
+    for count in range(3, 8):
+        places = [_to_dict(p, REGION, REGION["seasons"]) for p in REGION["places"][:count]]
+        for days in (1, 2):
+            result = plan(places, days=days)
+            other = result["comparison"]
+            ours = {s["slug"] for d in result["days"] for s in d["stops"]}
+            theirs = {s["slug"] for s in other["stops"]}
+            assert other["wait_minutes"] == sum(s["wait_minutes"] for s in other["stops"])
+            assert len(other["missed"]) == len(ours - theirs)
+            if ours == theirs:
+                saved = other["wait_minutes"] - result["total_wait_minutes"]
+                assert other["saved_minutes"] == saved
+            else:
+                assert other["saved_minutes"] is None
+
+
+def test_comparison_counts_the_visits_kept_out_of_the_rain():
+    zone = weather_service.ZoneInfo(REGION["timezone"])
+    # Rain until 13:00, so the plan has a reason to start late.
+    forecast = [(
+        (MONDAY.replace(hour=0) + timedelta(hours=h)).replace(tzinfo=zone).timestamp(),
+        {"temperature": 15, "humidity": 80, "description": "",
+         "condition": "Rain" if h < 13 or 24 <= h else "Clear"},
+    ) for h in range(48)]
+    other = plan(PLACES[:4], days=2, forecast=forecast)["comparison"]
+    assert other["dry_stops_gained"] >= 0
+
+
+def test_nearest_first_drives_to_the_nearest_open_place():
+    planner = Planner(PLACES, TIMES, [], START, [MONDAY.replace(hour=10)], END)
+    first = planner.nearest_first().stops[0][1]
+    assert first["drive"] == min(planner._drive(None, slug) for slug in planner.places)
+
+
 def test_plan_endpoint(client, monkeypatch):  # noqa: F811
     def no_forecast(city):
         raise weather_service.WeatherError("down")

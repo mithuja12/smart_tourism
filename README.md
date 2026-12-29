@@ -25,7 +25,9 @@ and `python -m db.seed`.
 
 Trip plans come from `/plan`, for example
 `/plan?region=kodaikanal&start_date=2027-01-09&days=2`. Add `start_lat`, `start_lon`, `day_start`
-and `day_end` to plan from a hotel and set daily hours. `/search` finds hotels
+and `day_end` to plan from a hotel and set daily hours. The answer includes a
+`comparison` with the same trip driven nearest place first, which the app shows
+side by side. `/now` and `/tourism` include a `better_hour` for busy places. `/search` finds hotels
 through OpenStreetMap's Nominatim (at most one request per second).
 API docs are at `/docs`.
 

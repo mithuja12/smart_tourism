@@ -9,13 +9,17 @@ from math import asin, cos, radians, sin, sqrt
 
 from services.calendar_service import day_effect
 from services.crowd_service import estimate_crowd
-from services.weather_service import weather_at
+from services.weather_service import WET, weather_at
 
 TRAFFIC_FACTOR = 1.5  # assumed: stored driving times are for empty roads
 PARKING_MINUTES = 10  # assumed: parking and walking in after each drive
 ROAD_FACTOR, ROAD_KMH = 1.5, 27  # straight line to hill road, from stored trips
 LUNCH_FROM, LUNCH_MINUTES = time(12, 30), 60
-WEATHER_PENALTY = {"thunderstorm": 90, "rain": 40, "drizzle": 15}  # in minutes
+WAIT_WEIGHT = 3  # avoiding queues matters more than avoiding a short drive
+WEATHER_PENALTY = {  # as minutes of waiting, so that empty but wet hours do not win
+    condition: WAIT_WEIGHT * minutes
+    for condition, minutes in {"thunderstorm": 90, "rain": 40, "drizzle": 15}.items()
+}
 BEAM_WIDTH = 400
 
 
@@ -79,12 +83,12 @@ class Planner:
             return None
 
         idle = (begin - arrive).total_seconds() / 60
-        cost = drive + idle + crowd["wait_minutes"]
+        cost = drive + idle + WAIT_WEIGHT * crowd["wait_minutes"]
         cost += crowd["crowd_percentage"] / 5  # prefer quieter visits
         cost += WEATHER_PENALTY.get(condition.lower(), 0)
         stop = {
             "place": place, "arrive": begin, "leave": leave, "drive": drive,
-            "lunch": lunch, "crowd": crowd, "weather": weather,
+            "idle": idle, "lunch": lunch, "crowd": crowd, "weather": weather,
         }
         return State(
             state.day, leave, slug, state.had_lunch or lunch, state.cost + cost,
@@ -120,6 +124,62 @@ class Planner:
                 following.values(), key=lambda s: (-len(s.visited), s.cost)
             )[:BEAM_WIDTH]
         return best[1]
+
+    def nearest_first(self):
+        """The trip if you always drove to the nearest open place next."""
+        state = self._first(0)
+        while True:
+            options = [self._visit(state, s) for s in self.places if s not in state.visited]
+            options = [new for new in options if new]
+            if options:
+                state = min(options, key=lambda new: (
+                    new.stops[-1][1]["idle"] > 0, new.stops[-1][1]["drive"], new.at,
+                ))
+            elif state.day + 1 < len(self.days):
+                state = self._end_day(state)
+            else:
+                return state
+
+    def waiting(self, state):
+        return sum(stop["crowd"]["wait_minutes"] for _, stop in state.stops)
+
+    def rainy_stops(self, state):
+        return sum(
+            stop["weather"] is not None and stop["weather"]["condition"].lower() in WET
+            for _, stop in state.stops
+        )
+
+    def driving(self, state):
+        last = {day: stop["place"]["slug"] for day, stop in state.stops}
+        return sum(stop["drive"] for _, stop in state.stops) + sum(
+            self._drive(slug, None) for slug in last.values()
+        )
+
+
+def _compare(planner, final):
+    """The same places visited nearest first, to show what the plan gains."""
+    usual = planner.nearest_first()
+    same = usual.visited == final.visited
+    return {
+        "wait_minutes": planner.waiting(usual),
+        "drive_minutes": planner.driving(usual),
+        # Waiting is only comparable when both trips visit the same places.
+        "saved_minutes": planner.waiting(usual) - planner.waiting(final) if same else None,
+        "dry_stops_gained": (
+            planner.rainy_stops(usual) - planner.rainy_stops(final) if same else 0
+        ),
+        "missed": [
+            p["name"] for slug, p in planner.places.items()
+            if slug in final.visited - usual.visited
+        ],
+        "stops": [{
+            "slug": s["place"]["slug"],
+            "day": day + 1,
+            "arrive": s["arrive"].strftime("%H:%M"),
+            "wait_minutes": s["crowd"]["wait_minutes"],
+            "crowd_level": s["crowd"]["crowd_level"],
+        } for day, s in usual.stops],
+    }
 
 
 def _reason(stop):
@@ -164,14 +224,12 @@ def build_plan(places, times, forecast, start, days, day_end, learned=None):
             } for s in stops],
         })
 
-    stops = [stop for _, stop in final.stops]
     return {
         "days": result,
+        "comparison": _compare(planner, final),
         "not_scheduled": [p["name"] for p in places if p["slug"] not in final.visited],
-        "total_drive_minutes": sum(s["drive"] for s in stops) + sum(
-            planner._drive(day["stops"][-1]["slug"], None) for day in result if day["stops"]
-        ),
-        "total_wait_minutes": sum(s["crowd"]["wait_minutes"] for s in stops),
+        "total_drive_minutes": planner.driving(final),
+        "total_wait_minutes": planner.waiting(final),
         "assumptions": [
             "Crowds and waiting times are estimates, not measurements.",
             "Driving times use OpenStreetMap roads plus an allowance for traffic, not live traffic.",

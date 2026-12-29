@@ -229,4 +229,57 @@ void main() {
       expect(find.textContaining('1 chosen'), findsOneWidget);
     }, width: 1440);
   });
+
+  group('comparison with nearest first', () {
+    Map<String, dynamic> compared(int? saved, List<String> missed) => {
+          ...plan,
+          'comparison': {
+            'wait_minutes': 96,
+            'drive_minutes': 40,
+            'saved_minutes': saved,
+            'missed': missed,
+            'stops': [
+              if (missed.isEmpty)
+                {
+                  'slug': 'guna-caves', 'day': 1, 'arrive': '11:00',
+                  'wait_minutes': 96, 'crowd_level': 'High',
+                },
+            ],
+          },
+        };
+
+    Future<void> show(WidgetTester tester, Map<String, dynamic> plan,
+            Future<void> Function() body) =>
+        open(tester, Scaffold(body: ListView(children: [PlanView(plan: plan)])),
+            (_) => http.Response('', 503), body, textScale: 1.3);
+
+    testWidgets('shows the saving and both orders', (tester) async {
+      await show(tester, compared(18, []), () async {
+        expect(tester.takeException(), isNull);
+        expect(find.text('About 18 min less waiting'), findsOneWidget);
+        expect(find.text('1 h 18 min waiting, estimated'), findsOneWidget);
+        await tester.tap(find.text('Nearest first'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 h 36 min waiting, estimated'), findsOneWidget);
+        expect(find.text('Day 1 11:00'), findsOneWidget);
+      });
+    });
+
+    testWidgets('does not claim a saving that is not there', (tester) async {
+      await show(tester, compared(0, []), () async {
+        expect(find.text('Nearest first is just as good here'), findsOneWidget);
+        expect(find.textContaining('less waiting'), findsNothing);
+      });
+      final rainy = compared(-18, []);
+      (rainy['comparison'] as Map)['dry_stops_gained'] = 1;
+      await show(tester, rainy, () async {
+        expect(find.text('Keeps 1 stop out of the rain'), findsOneWidget);
+        expect(find.textContaining('about 18 min longer'), findsOneWidget);
+      });
+      await show(tester, compared(null, ['Guna Caves']), () async {
+        expect(find.text('Fits in one more place'), findsOneWidget);
+        expect(find.textContaining('less waiting'), findsNothing);
+      });
+    });
+  });
 }

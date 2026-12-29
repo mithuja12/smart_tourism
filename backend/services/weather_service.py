@@ -10,6 +10,7 @@ log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.openweathermap.org/data/2.5/"
 CACHE_SECONDS = {"weather": 10 * 60, "forecast": 30 * 60}
+WET = ("rain", "thunderstorm")  # quieter, but not a good time to go
 _cache = {}  # (path, city) -> (fetched_at, data)
 
 

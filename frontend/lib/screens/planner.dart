@@ -5,6 +5,7 @@ import '../layout.dart';
 import '../photos.dart';
 import '../theme.dart';
 import 'api_service.dart';
+import 'comparison.dart';
 import 'sign_in.dart';
 import 'start_picker.dart';
 
@@ -549,6 +550,11 @@ class PlanView extends StatelessWidget {
             style: TextStyle(color: context.colors.text, fontSize: 15, height: 1.4),
           ),
         ),
+      ],
+      // Trips saved by older versions have no comparison.
+      if (plan['comparison'] != null && plan['total_wait_minutes'] != 0) ...[
+        const SizedBox(height: 14),
+        TripComparison(key: ObjectKey(plan), plan: plan),
       ],
       const SizedBox(height: 14),
       LayoutBuilder(

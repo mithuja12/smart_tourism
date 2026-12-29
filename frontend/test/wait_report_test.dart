@@ -32,6 +32,9 @@ void main() {
           'ai_recommendation': 'Go early.',
           'ai_source': 'gemini',
           'open_now': true,
+          'better_hour': {
+            'day': 'tomorrow', 'hour': 9, 'wait_minutes': 8, 'saves_minutes': 12,
+          },
           'opens': '09:00',
           'closes': '18:00',
           'outlook': {
@@ -115,6 +118,13 @@ void main() {
       expect(find.textContaining('reported just now'), findsOneWidget);
       expect(find.text('Send'), findsOneWidget);
       expect(find.textContaining('No visitor reports'), findsOneWidget);
+    });
+  });
+
+  testWidgets('says when to come instead', (tester) async {
+    await openPlace(tester, (_) => http.Response('', 503), () async {
+      expect(find.text('Come tomorrow 09:00 instead'), findsOneWidget);
+      expect(find.textContaining('12 min less than now'), findsOneWidget);
     });
   });
 }

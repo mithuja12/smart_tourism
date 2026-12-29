@@ -95,6 +95,12 @@ String crowdWord(String? level) => switch (level) {
       _ => 'Unknown',
     };
 
+/// "13:00", or "tomorrow 09:00", for a `better_hour` from the backend.
+String betterTime(Map<String, dynamic> better) {
+  final time = '${'${better['hour']}'.padLeft(2, '0')}:00';
+  return better['day'] == 'today' ? time : 'tomorrow $time';
+}
+
 /// The current theme, saved on the device. Light until the user changes it.
 class ThemeController {
   ThemeController._();

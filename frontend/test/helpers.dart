@@ -47,6 +47,7 @@ Map<String, dynamic> place(
   bool open = true,
   int wait = 8,
   String level = 'Low',
+  Map<String, dynamic>? better,
 }) =>
     {
       'slug': slug,
@@ -60,6 +61,7 @@ Map<String, dynamic> place(
       'open_now': open,
       'wait_minutes': wait,
       'crowd_level': level,
+      'better_hour': better,
     };
 
 /// Accepts the password "correct-horse".

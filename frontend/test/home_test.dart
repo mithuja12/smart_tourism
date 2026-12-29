@@ -7,7 +7,9 @@ import 'package:smart_tourism/screens/home.dart';
 import 'helpers.dart';
 
 final places = [
-  place('lake', 'Test Lake', category: 'lake', wait: 38, level: 'High'),
+  place('lake', 'Test Lake', category: 'lake', wait: 38, level: 'High', better: {
+    'day': 'today', 'hour': 13, 'wait_minutes': 20, 'saves_minutes': 18,
+  }),
   place('closed', 'Closed Museum', category: 'museum', open: false),
   place('park', 'Test Park', wait: 8),
 ];
@@ -45,6 +47,7 @@ void main() {
       expect(top(tester, 'Test Park'), lessThan(top(tester, 'Test Lake')));
       expect(top(tester, 'Test Lake'), lessThan(top(tester, 'Closed Museum')));
       expect(find.text('38 min wait'), findsOneWidget);
+      expect(find.text('Better at 13:00, about 20 min'), findsOneWidget);
       expect(find.text('Busy'), findsOneWidget);
       expect(find.text('Probably closed, opens 09:00'), findsOneWidget);
       expect(find.textContaining('not live counts'), findsOneWidget);

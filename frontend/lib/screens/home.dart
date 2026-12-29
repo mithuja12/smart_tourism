@@ -393,6 +393,14 @@ String _hours(Map<String, dynamic> place) => place['open_now'] == true
     ? 'Open until ${place['closes']}'
     : 'Probably closed, opens ${place['opens']}';
 
+/// When a busy place is worth coming back to, or null.
+String? _better(Map<String, dynamic> place) {
+  final better = place['better_hour'] as Map<String, dynamic>?;
+  if (better == null) return null;
+  return 'Better ${better['day'] == 'today' ? 'at ' : ''}${betterTime(better)}, '
+      'about ${better['wait_minutes']} min';
+}
+
 /// A place as a photo card, for screens with room for several columns.
 class _PlaceCard extends StatelessWidget {
   final Map<String, dynamic> place;
@@ -450,6 +458,8 @@ class _PlaceCard extends StatelessWidget {
                         style: text.titleMedium!
                             .copyWith(color: colors.crowd(level)),
                       ),
+                      if (_better(place) case final better?)
+                        Text(better, style: text.bodySmall),
                     ],
                   ],
                 ),
@@ -515,6 +525,8 @@ class _PlaceRow extends StatelessWidget {
                       style: text.titleMedium,
                     ),
                     Text(_hours(place), style: text.bodySmall),
+                    if (_better(place) case final better?)
+                      Text(better, style: text.bodySmall),
                   ],
                 ),
               ),

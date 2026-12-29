@@ -157,7 +157,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
     final note = data['note'] as String? ?? '';
     final unconfirmed = data['hours_verified'] == true ? '' : ' (not confirmed)';
 
-    final status = [
+    final status = <Widget>[
       Text(
         open ? '${crowdWord(level)} now' : 'Probably closed now',
         style: text.headlineSmall!
@@ -175,6 +175,39 @@ class _DestinationScreenState extends State<DestinationScreen> {
         style: text.bodySmall,
       ),
     ];
+    final better = data['better_hour'] as Map<String, dynamic>?;
+    if (open && better != null) {
+      status.addAll([
+        const SizedBox(height: 14),
+        Panel(
+          borderColor: colors.quiet,
+          child: Row(
+            children: [
+              Icon(Icons.schedule_rounded, color: colors.quiet),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      better['day'] == 'today'
+                          ? 'Come at ${betterTime(better)} instead'
+                          : 'Come ${betterTime(better)} instead',
+                      style: text.titleLarge,
+                    ),
+                    Text(
+                      'About ${better['wait_minutes']} min wait, '
+                      '${better['saves_minutes']} min less than now.',
+                      style: text.bodyLarge,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ]);
+    }
     final instead = [
         Text('Go here instead', style: text.titleLarge),
         const SizedBox(height: 4),

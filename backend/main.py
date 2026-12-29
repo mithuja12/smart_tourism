@@ -17,7 +17,7 @@ from services.alternative_service import find_alternatives
 from services.auth_service import User
 from services.crowd_service import estimate_crowd
 from services.lookup_service import look_up
-from services.outlook_service import hourly_outlook
+from services.outlook_service import better_hour, hourly_outlook
 from services.place_service import find_place, is_open, list_places, travel_times
 from services.planner_service import build_plan
 from services.report_service import (
@@ -121,12 +121,17 @@ def now_in(region: str):
     except WeatherError:
         current = None  # the list is still useful without weather
     now, learned = _local_now(found[0]), corrections()
+    forecast = _forecast_or_empty(found[0])
     result = []
     for place in found:
         crowd = estimate_crowd(now, place, current["condition"] if current else "", learned)
+        open_now = is_open(place, now)
         result.append({
             **_public(place),
-            "open_now": is_open(place, now),
+            "open_now": open_now,
+            "better_hour": (
+                better_hour(place, now, crowd, forecast, learned) if open_now else None
+            ),
             "crowd_level": crowd["crowd_level"],
             "crowd_percentage": crowd["crowd_percentage"],
             "wait_minutes": crowd["wait_minutes"],
@@ -152,15 +157,20 @@ def tourism(destination: str):
     now = _local_now(place)
     current_crowd = estimate_crowd(now, place, current_weather["condition"], corrections())
     advice, advice_source = get_advice(place, now, current_crowd, current_weather)
+    open_now, forecast = is_open(place, now), _forecast_or_empty(place)
     return {
         "destination": place["name"],
         "slug": place["slug"],
         "note": place["note"],
         "visit_minutes": place["visit_minutes"],
-        "outlook": hourly_outlook(place, now, _forecast_or_empty(place), corrections()),
+        "outlook": hourly_outlook(place, now, forecast, corrections()),
+        "better_hour": (
+            better_hour(place, now, current_crowd, forecast, corrections())
+            if open_now else None
+        ),
         "city": place["region"],
         "weather": current_weather,
-        "open_now": is_open(place, now),
+        "open_now": open_now,
         "opens": place["opens"],
         "closes": place["closes"],
         "hours_verified": place["hours_verified"],
@@ -268,7 +278,14 @@ def report_wait(report: WaitReportIn, request: Request):
         place, visited_at, report.wait_minutes, expected["wait_minutes"], _visitor(request)
     )
     crowd = estimate_crowd(now, place, condition, corrections())
-    return {"crowd": crowd, "alternatives": _alternatives(place, crowd, now, condition)}
+    return {
+        "crowd": crowd,
+        "alternatives": _alternatives(place, crowd, now, condition),
+        "better_hour": (
+            better_hour(place, now, crowd, _forecast_or_empty(place), corrections())
+            if is_open(place, now) else None
+        ),
+    }
 
 
 def _needs_database():
