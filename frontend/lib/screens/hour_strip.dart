@@ -1,5 +1,6 @@
 // hour_strip.dart
 import 'package:flutter/material.dart';
+import '../layout.dart';
 import '../theme.dart';
 
 String _clock(int hour) => '${'$hour'.padLeft(2, '0')}:00';
@@ -17,6 +18,7 @@ class HourStrip extends StatelessWidget {
     final hours = (outlook['hours'] as List).cast<Map<String, dynamic>>();
     final best = outlook['best'] as Map<String, dynamic>;
     final current = outlook['current_hour'] as int?;
+    final scale = isWide(context) ? 1.6 : 0.8;
     final day = outlook['day'] == 'today' ? 'Today' : 'Tomorrow';
 
     return Column(
@@ -43,7 +45,7 @@ class HourStrip extends StatelessWidget {
                     child: Column(
                       children: [
                         Container(
-                          height: 8 + (h['crowd_percentage'] as num) * 0.8,
+                          height: 8 + (h['crowd_percentage'] as num) * scale,
                           margin: const EdgeInsets.symmetric(horizontal: 2),
                           decoration: BoxDecoration(
                             // Hours that have passed are faded.

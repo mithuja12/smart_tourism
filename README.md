@@ -39,7 +39,7 @@ API docs are at `/docs`.
 
 Anyone can sign up with an email address or Google, through Supabase Auth.
 Signed-in users can save trips and favourite places. Guests can use everything
-else. Without these settings the app runs without accounts.
+else. Without these settings the sign-in page says accounts are not connected.
 
 - Backend: set `SUPABASE_URL=https://YOUR-PROJECT.supabase.co`.
 - App: add `--dart-define=SUPABASE_URL=...` and
@@ -67,6 +67,10 @@ and the seasons in `places.json` raise the crowd is assumed. Opening hours are
 unverified, and driving times include an assumed
 allowance for traffic. Place locations and driving times come from OpenStreetMap
 (© OpenStreetMap contributors, ODbL).
+
+Photos in `frontend/assets/places/` are from Wikimedia Commons under Creative
+Commons licences. Authors and links are in `frontend/lib/photo_list.dart` and
+in the app under "Photo credits". Places without a confirmed photo show an icon.
 
 `generate_dataset.py`, `train_model.py`, `models/` and
 `data/crowd_data.csv` belong to the earlier model, which was trained on random

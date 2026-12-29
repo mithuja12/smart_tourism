@@ -1,6 +1,8 @@
 // home.dart
 import 'package:flutter/material.dart';
 import '../auth.dart';
+import '../layout.dart';
+import '../photos.dart';
 import '../theme.dart';
 import 'account.dart';
 import 'api_service.dart';
@@ -102,133 +104,182 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
+  void _push(Widget screen) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Smart Tourism'),
+        titleSpacing: pageGutter(context),
         actions: [
           const ThemeToggleButton(),
-          if (Auth.enabled)
-            ValueListenableBuilder(
-              valueListenable: Auth.user,
-              builder: (context, user, _) => IconButton(
-                tooltip: user == null ? 'Sign in' : 'Your account',
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => user == null
-                        ? const SignInScreen()
-                        : const AccountScreen(),
+          const SizedBox(width: 4),
+          ValueListenableBuilder(
+            valueListenable: Auth.user,
+            builder: (context, user, _) => user == null
+                ? Tooltip(
+                    message: 'Sign in',
+                    excludeFromSemantics: true,
+                    child: OutlinedButton(
+                      onPressed: () => _push(const SignInScreen()),
+                      child: const Text('Sign in'),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: 'Your account',
+                    onPressed: () => _push(const AccountScreen()),
+                    icon: const Icon(Icons.person_rounded),
                   ),
-                ),
-                icon: Icon(user == null
-                    ? Icons.person_outline_rounded
-                    : Icons.person_rounded),
-              ),
-            ),
-          const SizedBox(width: 8),
+          ),
+          SizedBox(width: pageGutter(context)),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-          children: [PageWidth(child: _buildContent())],
+          padding: const EdgeInsets.only(bottom: 40),
+          children: [
+            _buildHero(),
+            const SizedBox(height: 20),
+            PageWidth(child: _buildContent()),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildContent() {
+  /// The lake, with the question the app answers and the two ways to start.
+  Widget _buildHero() {
     final text = Theme.of(context).textTheme;
+    final wide = isWide(context);
     final weather = _weather;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text('Where to go in Kodaikanal right now',
-              style: text.displaySmall),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          weather == null
-              ? 'Shortest estimated wait first.'
-              : '${(weather['temperature'] as num).round()}°C, '
-                  '${weather['description']}. Shortest estimated wait first.',
-          style: text.bodyLarge,
-        ),
-        const SizedBox(height: 20),
-        if (_isLoading && _places.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(48),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (_places.isEmpty) ...[
-          Text(_error ?? 'No places yet.', style: text.bodyLarge),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: _load, child: const Text('Try again')),
-        ] else ...[
-          FilledButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => PlannerScreen(places: _places),
+    final search = TextField(
+      controller: _search,
+      textInputAction: TextInputAction.search,
+      onChanged: (_) => setState(() => _lookup = null),
+      onSubmitted: _onSubmitted,
+      decoration: InputDecoration(
+        hintText: 'Search for a place',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                onPressed: () => setState(() {
+                  _search.clear();
+                  _lookup = null;
+                }),
+                icon: const Icon(Icons.close_rounded),
               ),
-            ),
-            icon: const Icon(Icons.route_rounded, size: 20),
-            label: const Text('Plan a trip'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _search,
-            textInputAction: TextInputAction.search,
-            onChanged: (_) => setState(() => _lookup = null),
-            onSubmitted: _onSubmitted,
-            decoration: InputDecoration(
-              labelText: 'Search for a place',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: () => setState(() {
-                        _search.clear();
-                        _lookup = null;
-                      }),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+      ),
+    );
+    final plan = FilledButton.icon(
+      onPressed: () => _push(PlannerScreen(places: _places)),
+      icon: const Icon(Icons.route_rounded, size: 20),
+      label: const Text('Plan a trip'),
+    );
+    return Stack(
+      children: [
+        const Positioned.fill(child: ColoredBox(color: Color(0xFF14231C))),
+        const Positioned.fill(
+          child: ExcludeSemantics(child: PlacePhoto(slug: heroPhoto)),
+        ),
+        // Darkens the photo so that white text is readable on any part of it.
+        const Positioned.fill(child: ColoredBox(color: Color(0x8C0B1510))),
+        PageWidth(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: wide ? 64 : 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final MapEntry(key: id, value: name) in {
-                  null: 'All',
-                  ..._categories,
-                }.entries)
-                  if (id == null || _places.any((p) => p['category'] == id))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(name),
-                        showCheckmark: false,
-                        selected: _category == id,
-                        onSelected: (_) => setState(() => _category = id),
-                      ),
-                    ),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Where to go in Kodaikanal right now',
+                    style: text.displaySmall!
+                        .copyWith(color: Colors.white, fontSize: wide ? 46 : 32),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  weather == null
+                      ? 'Shortest estimated wait first.'
+                      : '${(weather['temperature'] as num).round()}°C, '
+                          '${weather['description']}. Shortest estimated wait first.',
+                  style: text.bodyLarge!
+                      .copyWith(color: Colors.white, fontSize: wide ? 18 : 16),
+                ),
+                if (_places.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  if (wide)
+                    Row(children: [
+                      SizedBox(width: 520, child: search),
+                      const SizedBox(width: 12),
+                      plan,
+                    ])
+                  else ...[
+                    search,
+                    const SizedBox(height: 12),
+                    plan,
+                  ],
+                ],
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildContent() {
+    final text = Theme.of(context).textTheme;
+    if (_isLoading && _places.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(48),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_places.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_error ?? 'No places yet.', style: text.bodyLarge),
           const SizedBox(height: 12),
-          ValueListenableBuilder(
-            valueListenable: Auth.favourites,
-            builder: (context, _, _) => _buildList(),
-          ),
+          FilledButton(onPressed: _load, child: const Text('Try again')),
         ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final MapEntry(key: id, value: name) in {
+                null: 'All',
+                ..._categories,
+              }.entries)
+                if (id == null || _places.any((p) => p['category'] == id))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(name),
+                      showCheckmark: false,
+                      selected: _category == id,
+                      onSelected: (_) => setState(() => _category = id),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        ValueListenableBuilder(
+          valueListenable: Auth.favourites,
+          builder: (context, _, _) => _buildList(),
+        ),
       ],
     );
   }
@@ -262,25 +313,122 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
       );
     }
+    final open = visible.where((p) => p['open_now'] == true);
+    final quiet = open.where((p) => p['crowd_level'] == 'Low').length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final place in visible) ...[
-          const Divider(),
-          _PlaceRow(
-            place: place,
-            onTap: () => _open(place['name'] as String),
-          ),
-        ],
-        const Divider(),
-        const SizedBox(height: 14),
+        Text(
+          open.isEmpty
+              ? 'Probably all closed at this hour'
+              : '${open.length} open now, ${quiet == 0 ? 'none' : quiet} '
+                  'of them quiet',
+          style: text.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(builder: (context, box) {
+          final columns = (box.maxWidth / 290).floor().clamp(1, 5);
+          void Function() tap(Map<String, dynamic> place) =>
+              () => _open(place['name'] as String);
+          if (columns == 1) {
+            return Column(children: [
+              for (final place in visible) ...[
+                _PlaceRow(place: place, onTap: tap(place)),
+                const Divider(),
+              ],
+            ]);
+          }
+          return EvenGrid(columns: columns, children: [
+            for (final place in visible)
+              _PlaceCard(place: place, onTap: tap(place)),
+          ]);
+        }),
+        const SizedBox(height: 20),
         Text(
           'Waits and crowds are estimates from the time, holidays, weather and '
           'visitor reports. They are not live counts. Opening hours are not '
           'confirmed.',
           style: text.bodySmall,
         ),
+        TextButton(
+          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+          onPressed: () => showPhotoCredits(context),
+          child: const Text('Photo credits'),
+        ),
       ],
+    );
+  }
+}
+
+String _hours(Map<String, dynamic> place) => place['open_now'] == true
+    ? 'Open until ${place['closes']}'
+    : 'Probably closed, opens ${place['opens']}';
+
+/// A place as a photo card, for screens with room for several columns.
+class _PlaceCard extends StatelessWidget {
+  final Map<String, dynamic> place;
+  final VoidCallback onTap;
+
+  const _PlaceCard({required this.place, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = context.colors;
+    final level = place['crowd_level'] as String?;
+    final favourite = Auth.favourites.value.contains(place['slug']);
+    return MergeSemantics(
+      child: Material(
+        color: colors.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.border),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 170,
+                child: PlacePhoto(
+                  slug: place['slug'] as String?,
+                  category: place['category'] as String?,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                        child: Text(place['name'] as String,
+                            style: text.titleMedium),
+                      ),
+                      if (favourite)
+                        Icon(Icons.favorite_rounded,
+                            size: 18,
+                            color: colors.primary,
+                            semanticLabel: 'Favourite'),
+                    ]),
+                    Text(_hours(place), style: text.bodySmall),
+                    if (place['open_now'] == true) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        '${crowdWord(level)}, ${place['wait_minutes']} min wait',
+                        style: text.titleMedium!
+                            .copyWith(color: colors.crowd(level)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -305,6 +453,17 @@ class _PlaceRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(
             children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox.square(
+                  dimension: 64,
+                  child: PlacePhoto(
+                    slug: place['slug'] as String?,
+                    category: place['category'] as String?,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,12 +485,7 @@ class _PlaceRow extends StatelessWidget {
                       ]),
                       style: text.titleMedium,
                     ),
-                    Text(
-                      open
-                          ? 'Open until ${place['closes']}'
-                          : 'Probably closed, opens ${place['opens']}',
-                      style: text.bodySmall,
-                    ),
+                    Text(_hours(place), style: text.bodySmall),
                   ],
                 ),
               ),
@@ -346,7 +500,6 @@ class _PlaceRow extends StatelessWidget {
                     Text(crowdWord(level), style: text.bodySmall),
                   ],
                 ),
-              Icon(Icons.chevron_right_rounded, color: colors.muted),
             ],
           ),
         ),

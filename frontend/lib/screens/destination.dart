@@ -1,6 +1,8 @@
 // destination.dart
 import 'package:flutter/material.dart';
 import '../auth.dart';
+import '../layout.dart';
+import '../photos.dart';
 import '../theme.dart';
 import 'api_service.dart';
 import 'hour_strip.dart';
@@ -84,11 +86,25 @@ class _DestinationScreenState extends State<DestinationScreen> {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+        padding: const EdgeInsets.only(bottom: 40),
         child: PageWidth(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  height: isWide(context) ? 340 : 200,
+                  child: data == null
+                      ? ColoredBox(color: context.colors.border)
+                      : PlacePhoto(
+                          slug: slug,
+                          category: data['category'] as String?,
+                        ),
+                ),
+              ),
+              if (photos[slug] != null) PhotoCredit(photo: photos[slug]!),
+              const SizedBox(height: 16),
               Semantics(
                 header: true,
                 child: Text(widget.destinationName,
@@ -96,7 +112,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
               ),
               const SizedBox(height: 12),
               if (data != null)
-                ..._buildDetails(data)
+                _buildDetails(data)
               else if (_error != null) ...[
                 Text(_error!, style: Theme.of(context).textTheme.bodyLarge),
                 const SizedBox(height: 12),
@@ -113,7 +129,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
     );
   }
 
-  List<Widget> _buildDetails(Map<String, dynamic> data) {
+  Widget _buildDetails(Map<String, dynamic> data) {
     final text = Theme.of(context).textTheme;
     final colors = context.colors;
     final crowd = data['crowd'] as Map<String, dynamic>;
@@ -127,7 +143,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
     final note = data['note'] as String? ?? '';
     final unconfirmed = data['hours_verified'] == true ? '' : ' (not confirmed)';
 
-    return [
+    final status = [
       Text(
         open ? '${crowdWord(level)} now' : 'Probably closed now',
         style: text.headlineSmall!
@@ -144,14 +160,21 @@ class _DestinationScreenState extends State<DestinationScreen> {
         },
         style: text.bodySmall,
       ),
-      if (others.isNotEmpty) ...[
-        const SizedBox(height: 24),
+    ];
+    final instead = [
         Text('Go here instead', style: text.titleLarge),
         const SizedBox(height: 4),
         for (final place in others) ...[
           const Divider(),
           ListTile(
             contentPadding: EdgeInsets.zero,
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox.square(
+                dimension: 52,
+                child: PlacePhoto(slug: place['slug'] as String?),
+              ),
+            ),
             title: Text(place['name'] as String, style: text.titleMedium),
             subtitle: Text(
               'About ${place['drive_minutes']} min drive, '
@@ -164,19 +187,15 @@ class _DestinationScreenState extends State<DestinationScreen> {
             ),
           ),
         ],
-        const Divider(),
-      ],
-      if (outlook != null) ...[
-        const SizedBox(height: 28),
-        HourStrip(outlook: outlook),
-      ],
-      const SizedBox(height: 24),
+    ];
+    final report = [
       OutlinedButton.icon(
         onPressed: _reportWait,
         icon: const Icon(Icons.timer_outlined, size: 20),
         label: const Text('How long did you wait?'),
       ),
-      const SizedBox(height: 28),
+    ];
+    final facts = [
       Text('Before you go', style: text.titleLarge),
       const SizedBox(height: 8),
       _Fact(
@@ -200,13 +219,56 @@ class _DestinationScreenState extends State<DestinationScreen> {
           '${crowd['parking_total']} spaces free (rough guess)',
         ),
       if (note.isNotEmpty) _Fact(Icons.info_outline_rounded, note),
-      const SizedBox(height: 20),
+    ];
+    final advice = [
       Text('Advice', style: text.titleLarge),
       const SizedBox(height: 4),
       Text(data['ai_recommendation'] as String? ?? '', style: text.bodyLarge),
       if (data['ai_source'] == 'gemini')
         Text('Written by AI from the details above.', style: text.bodySmall),
     ];
+
+    Widget panel(List<Widget> children) => Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        );
+    Widget column(List<Widget> children) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 20,
+          children: children,
+        );
+    final now = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: status,
+    );
+    final hours = outlook == null ? null : panel([HourStrip(outlook: outlook)]);
+    if (!isWide(context)) {
+      return column([
+        now,
+        if (others.isNotEmpty) panel(instead),
+        ?hours,
+        ...report,
+        panel(facts),
+        panel(advice),
+      ]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 3, child: column([now, ?hours, panel(advice)])),
+        const SizedBox(width: 24),
+        Expanded(
+          flex: 2,
+          child: column([
+            if (others.isNotEmpty) panel(instead),
+            panel(facts),
+            ...report,
+          ]),
+        ),
+      ],
+    );
   }
 }
 

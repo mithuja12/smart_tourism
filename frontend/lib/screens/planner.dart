@@ -1,6 +1,8 @@
 // planner.dart
 import 'package:flutter/material.dart';
 import '../auth.dart';
+import '../layout.dart';
+import '../photos.dart';
 import '../theme.dart';
 import 'api_service.dart';
 import 'sign_in.dart';
@@ -190,45 +192,117 @@ class _PlannerScreenState extends State<PlannerScreen> {
       backgroundColor: context.colors.background,
       appBar: AppBar(title: const Text('Plan a trip')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The form is locked while loading so the plan always matches it.
-                AbsorbPointer(absorbing: _isLoading, child: _buildForm()),
-                if (_error != null) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: context.colors.busy, fontSize: 15),
-                  ),
-                ],
-                if (plan != null) ...[
-                  PlanView(key: _result, plan: plan),
-                  if (Auth.enabled) ...[
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: _isSaving || _isSaved ? null : _save,
-                      icon: const Icon(Icons.bookmark_border_rounded, size: 20),
-                      label: Text(_isSaved ? 'Saved to your account' : 'Save this trip'),
+        padding: const EdgeInsets.only(top: 8, bottom: 40),
+        child: PageWidth(
+          child: isWide(context)
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 400, child: _buildInput()),
+                    const SizedBox(width: 32),
+                    Expanded(
+                      child: plan == null ? _buildPicker() : _buildResult(plan),
                     ),
                   ],
-                ],
-              ],
-            ),
-          ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildInput(),
+                    if (plan != null) ...[
+                      const SizedBox(height: 24),
+                      _buildResult(plan),
+                    ],
+                  ],
+                ),
         ),
       ),
     );
   }
 
+  Widget _buildInput() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The form is locked while loading so the plan always matches it.
+          AbsorbPointer(absorbing: _isLoading, child: _buildForm()),
+          if (_error != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.colors.busy, fontSize: 15),
+            ),
+          ],
+        ],
+      );
+
+  Widget _buildResult(Map<String, dynamic> plan) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isWide(context)) // the picker makes room for the plan
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _change(() {}),
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: const Text('Change places'),
+              ),
+            ),
+          PlanView(key: _result, plan: plan),
+          if (Auth.enabled) ...[
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _isSaving || _isSaved ? null : _save,
+              icon: const Icon(Icons.bookmark_border_rounded, size: 20),
+              label: Text(_isSaved ? 'Saved to your account' : 'Save this trip'),
+            ),
+          ],
+        ],
+      );
+
+  void _toggle(String slug) => _change(() {
+        if (!_selected.remove(slug)) _selected.add(slug);
+      });
+
+  /// Every place as a photo to select. Phones use chips in the form instead.
+  Widget _buildPicker() {
+    final text = Theme.of(context).textTheme;
+    final count = _selected.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Places to visit',
+          style: text.headlineSmall,
+        ),
+        Text(
+          '$count chosen. The plan puts them in the order with the least waiting.',
+          style: text.bodyLarge,
+        ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, box) => EvenGrid(
+            columns: (box.maxWidth / 200).floor().clamp(2, 5),
+            gap: 14,
+            children: [
+              for (final place in _regionPlaces)
+                _PlaceTile(
+                  place: place,
+                  selected: _selected.contains(place['slug']),
+                  onTap: _isLoading
+                      ? null
+                      : () => _toggle(place['slug'] as String),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildForm() {
     final regions = _regions;
-    return _Card(
+    return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -325,6 +399,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
               ),
             ],
           ),
+          if (!isWide(context)) ...[
           const SizedBox(height: 18),
           const _Label('Places to visit'),
           Wrap(
@@ -335,13 +410,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 FilterChip(
                   label: Text(place['name'] as String),
                   selected: _selected.contains(place['slug']),
-                  onSelected: (on) => _change(() {
-                    final slug = place['slug'] as String;
-                    on ? _selected.add(slug) : _selected.remove(slug);
-                  }),
+                  onSelected: (_) => _toggle(place['slug'] as String),
                 ),
             ],
           ),
+          ],
           const SizedBox(height: 22),
           SizedBox(
             width: double.infinity,
@@ -365,6 +438,74 @@ class _PlannerScreenState extends State<PlannerScreen> {
   }
 }
 
+class _PlaceTile extends StatelessWidget {
+  final Map<String, dynamic> place;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _PlaceTile({
+    required this.place,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MergeSemantics(
+      child: Semantics(
+        checked: selected,
+        child: Material(
+          color: colors.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(
+              color: selected ? colors.primary : colors.border,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 110,
+                  child: PlacePhoto(
+                    slug: place['slug'] as String?,
+                    category: place['category'] as String?,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(place['name'] as String,
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        selected
+                            ? Icons.check_circle_rounded
+                            : Icons.circle_outlined,
+                        size: 22,
+                        color: selected ? colors.primary : colors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A finished plan, with one card per day.
 class PlanView extends StatelessWidget {
   final Map<String, dynamic> plan;
@@ -379,7 +520,6 @@ class PlanView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-      const SizedBox(height: 24),
       Row(
         children: [
           Expanded(
@@ -401,7 +541,7 @@ class PlanView extends StatelessWidget {
       ),
       if (missed.isNotEmpty) ...[
         const SizedBox(height: 14),
-        _Card(
+        Panel(
           borderColor: context.colors.moderate,
           child: Text(
             'Not enough time for: ${missed.join(', ')}. '
@@ -410,10 +550,17 @@ class PlanView extends StatelessWidget {
           ),
         ),
       ],
-      for (final (index, day) in days.indexed) ...[
-        const SizedBox(height: 14),
-        _DayCard(number: index + 1, day: day),
-      ],
+      const SizedBox(height: 14),
+      LayoutBuilder(
+        builder: (context, box) => EvenGrid(
+          columns: box.maxWidth > 640 && days.length > 1 ? 2 : 1,
+          gap: 14,
+          children: [
+            for (final (index, day) in days.indexed)
+              _DayCard(number: index + 1, day: day),
+          ],
+        ),
+      ),
       const SizedBox(height: 18),
       Text(
         '${notes.join('\n')}\n© OpenStreetMap contributors',
@@ -433,7 +580,7 @@ class _DayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final stops = (day['stops'] as List).cast<Map<String, dynamic>>();
     final busy = (day['busy_because'] as List).cast<String>();
-    return _Card(
+    return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -568,7 +715,7 @@ class _Total extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hours = minutes ~/ 60;
-    return _Card(
+    return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -587,24 +734,6 @@ class _Total extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Card extends StatelessWidget {
-  final Widget child;
-  final Color? borderColor;
-
-  const _Card({required this.child, this.borderColor});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: context.colors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: borderColor ?? context.colors.border),
-        ),
-        child: child,
-      );
 }
 
 class _Label extends StatelessWidget {

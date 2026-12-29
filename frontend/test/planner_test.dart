@@ -211,4 +211,22 @@ void main() {
       },
     );
   });
+
+  testWidgets('shows the plan beside the form on a wide screen', (tester) async {
+    await open(tester, PlannerScreen(places: places), (_) => json(plan), () async {
+      expect(find.textContaining('2 chosen'), findsOneWidget);
+      await tester.tap(find.text('Bryant Park'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 chosen'), findsOneWidget);
+      await tester.tap(find.text('Create my plan'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('chosen'), findsNothing);
+      expect(tester.getTopLeft(find.text('Estimated waiting')).dx,
+          greaterThan(tester.getTopRight(find.text('Create my plan')).dx));
+      await tester.tap(find.text('Change places'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 chosen'), findsOneWidget);
+    }, width: 1440);
+  });
 }

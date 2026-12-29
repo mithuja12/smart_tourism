@@ -140,7 +140,9 @@ void main() {
   testWidgets('without account settings the app opens directly', (tester) async {
     await runApp(tester, (_) async {
       expect(find.byType(HomeScreen), findsOneWidget);
-      expect(find.byTooltip('Sign in'), findsNothing);
+      await tap(tester, find.byTooltip('Sign in'));
+      expect(find.textContaining('not connected in this version'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
     });
   });
 }

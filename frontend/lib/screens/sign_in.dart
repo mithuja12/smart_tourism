@@ -1,6 +1,8 @@
 // sign_in.dart
 import 'package:flutter/material.dart';
 import '../auth.dart';
+import '../layout.dart';
+import '../photos.dart';
 import '../theme.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -20,6 +22,10 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _isNew = false;
   bool _showPassword = false;
   bool _isBusy = false;
+
+  /// Nothing can be sent while busy, or in a build without account settings.
+  bool get _locked => _isBusy || !Auth.enabled;
+
   String? _error;
   String? _notice;
 
@@ -59,7 +65,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   void _submit() {
-    if (_isBusy || !_form.currentState!.validate()) return;
+    if (_locked || !_form.currentState!.validate()) return;
     final email = _email.text.trim();
     _run(() async {
       if (!_isNew) return Auth.backend!.signIn(email, _password.text);
@@ -76,11 +82,26 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final colors = context.colors;
     return Scaffold(
       appBar: AppBar(actions: const [ThemeToggleButton(), SizedBox(width: 8)]),
-      body: SingleChildScrollView(
+      body: !isWide(context)
+          ? _buildForm()
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Expanded(
+                  child: ExcludeSemantics(child: PlacePhoto(slug: heroPhoto)),
+                ),
+                Expanded(child: Center(child: _buildForm())),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildForm() {
+    final text = Theme.of(context).textTheme;
+    final colors = context.colors;
+    return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
         child: Center(
           child: ConstrainedBox(
@@ -101,6 +122,17 @@ class _SignInScreenState extends State<SignInScreen> {
                       style: text.bodyLarge,
                     ),
                     const SizedBox(height: 28),
+                    if (!Auth.enabled) ...[
+                      Panel(
+                        borderColor: colors.moderate,
+                        child: Text(
+                          'Accounts are not connected in this version yet. '
+                          'Everything else works without one.',
+                          style: text.bodyMedium,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ],
                     if (Auth.backend?.hasGoogle ?? false) ...[
                       OutlinedButton(
                         onPressed: _isBusy
@@ -166,7 +198,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                     const SizedBox(height: 20),
                     FilledButton(
-                      onPressed: _isBusy ? null : _submit,
+                      onPressed: _locked ? null : _submit,
                       child: Text(_isBusy
                           ? 'Please wait...'
                           : _isNew
@@ -200,7 +232,6 @@ class _SignInScreenState extends State<SignInScreen> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }

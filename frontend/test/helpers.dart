@@ -12,15 +12,16 @@ import 'package:smart_tourism/theme.dart';
 http.Response json(Object body, [int status = 200]) =>
     http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 
-/// Shows [screen] on a tall phone, with [handler] as the backend.
+/// Shows [screen] on a tall phone, or a screen of another [width], with [handler] as the backend.
 Future<void> open(
   WidgetTester tester,
   Widget screen,
   FutureOr<http.Response> Function(http.Request) handler,
   Future<void> Function() body, {
   double textScale = 1,
+  double width = 360,
 }) async {
-  tester.view.physicalSize = const Size(360, 3000);
+  tester.view.physicalSize = Size(width, 3000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await http.runWithClient(() async {

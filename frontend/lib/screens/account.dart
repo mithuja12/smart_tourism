@@ -1,7 +1,7 @@
 // account.dart
 import 'package:flutter/material.dart';
 import '../auth.dart';
-import '../theme.dart';
+import '../layout.dart';
 import 'api_service.dart';
 import 'planner.dart';
 
@@ -66,7 +66,7 @@ class _AccountScreenState extends State<AccountScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Your account')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+        padding: const EdgeInsets.only(top: 8, bottom: 40),
         child: PageWidth(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,10 +102,13 @@ class _AccountScreenState extends State<AccountScreen> {
                       style: text.bodyMedium,
                     );
                   }
-                  return Column(
+                  return EvenGrid(
+                    columns: isWide(context) ? 3 : 1,
+                    gap: 12,
                     children: [
-                      for (final trip in trips) ...[
-                        ListTile(
+                      for (final trip in trips)
+                        Panel(
+                          child: ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(trip['title'] as String,
                               style: text.titleMedium),
@@ -121,8 +124,7 @@ class _AccountScreenState extends State<AccountScreen> {
                             icon: const Icon(Icons.delete_outline_rounded),
                           ),
                         ),
-                        const Divider(),
-                      ],
+                        ),
                     ],
                   );
                 },
@@ -144,7 +146,7 @@ class _TripScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(trip['title'] as String)),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+          padding: const EdgeInsets.only(bottom: 40),
           child: PageWidth(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,6 +155,7 @@ class _TripScreen extends StatelessWidget {
                   'Saved plan. Weather and crowds may have changed since.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                const SizedBox(height: 16),
                 PlanView(plan: trip['plan'] as Map<String, dynamic>),
               ],
             ),

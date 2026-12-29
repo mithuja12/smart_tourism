@@ -92,4 +92,18 @@ void main() {
     }, textScale: 1.6);
     semantics.dispose();
   });
+
+  for (final width in [700.0, 900.0, 1440.0]) {
+    testWidgets('shows cards side by side at $width', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester, const HomeScreen(), now, () async {
+        expect(tester.takeException(), isNull);
+        expect(top(tester, 'Test Park'), top(tester, 'Test Lake'));
+        expect(find.text('Busy, 38 min wait'), findsOneWidget);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      }, width: width);
+      semantics.dispose();
+    });
+  }
 }

@@ -95,22 +95,6 @@ String crowdWord(String? level) => switch (level) {
       _ => 'Unknown',
     };
 
-/// Keeps content readable on wide screens.
-class PageWidth extends StatelessWidget {
-  final Widget child;
-
-  const PageWidth({super.key, required this.child});
-
-  @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: child,
-        ),
-      );
-}
-
 /// The current theme, saved on the device. Light until the user changes it.
 class ThemeController {
   ThemeController._();
