@@ -1,0 +1,45 @@
+# Smart Tourism
+
+Destination intelligence for tourist places: is it worth going now, and if not, when?
+
+- `frontend/` - Flutter app (web and mobile)
+- `backend/` - FastAPI service, with Postgres for regions and places
+
+## Backend
+
+    cd backend
+    python -m venv venv
+    venv\Scripts\activate
+    pip install -r requirements-dev.txt
+    copy .env.example .env        # then fill in the keys
+    python -m db.seed             # only when DATABASE_URL is set
+    uvicorn main:app --reload
+
+Run the tests with `pytest`. Set `TEST_DATABASE_URL` to an empty Postgres
+database to include the database tests.
+
+Without `DATABASE_URL`, places are read from `backend/data/places.json`.
+To add a town, add it to that file, then run `python -m db.fetch_travel_times`
+and `python -m db.seed`.
+
+Trip plans come from `/plan`, for example
+`/plan?region=kodaikanal&start_date=2027-01-09&days=2`. API docs are at `/docs`.
+
+## Frontend
+
+    cd frontend
+    flutter pub get
+    flutter run -d chrome --dart-define=API_URL=http://localhost:8000
+
+## Data quality
+
+Weather is live. Crowd, waiting time and parking are rule-based estimates, not
+measurements. Holiday dates are real, but how much they
+and the seasons in `places.json` raise the crowd is assumed. Opening hours are
+unverified, and driving times include an assumed
+allowance for traffic. Place locations and driving times come from OpenStreetMap
+(© OpenStreetMap contributors, ODbL).
+
+`generate_dataset.py`, `train_model.py`, `models/` and
+`data/crowd_data.csv` belong to the earlier model, which was trained on random
+data and is no longer used by the API.

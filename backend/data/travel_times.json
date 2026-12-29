@@ -1,0 +1,22 @@
+[
+  {"from": "coakers-walk", "to": "bryant-park", "minutes": 0.6, "km": 0.24},
+  {"from": "coakers-walk", "to": "silver-cascade-falls", "minutes": 10.6, "km": 4.14},
+  {"from": "coakers-walk", "to": "guna-caves", "minutes": 14.5, "km": 6.51},
+  {"from": "coakers-walk", "to": "pine-forest", "minutes": 15.6, "km": 7.12},
+  {"from": "bryant-park", "to": "coakers-walk", "minutes": 0.6, "km": 0.24},
+  {"from": "bryant-park", "to": "silver-cascade-falls", "minutes": 11.1, "km": 4.38},
+  {"from": "bryant-park", "to": "guna-caves", "minutes": 13.9, "km": 6.27},
+  {"from": "bryant-park", "to": "pine-forest", "minutes": 15.0, "km": 6.88},
+  {"from": "silver-cascade-falls", "to": "coakers-walk", "minutes": 10.6, "km": 4.14},
+  {"from": "silver-cascade-falls", "to": "bryant-park", "minutes": 11.2, "km": 4.38},
+  {"from": "silver-cascade-falls", "to": "guna-caves", "minutes": 24.8, "km": 12.19},
+  {"from": "silver-cascade-falls", "to": "pine-forest", "minutes": 25.9, "km": 12.8},
+  {"from": "guna-caves", "to": "coakers-walk", "minutes": 14.4, "km": 6.51},
+  {"from": "guna-caves", "to": "bryant-park", "minutes": 13.9, "km": 6.27},
+  {"from": "guna-caves", "to": "silver-cascade-falls", "minutes": 24.7, "km": 12.25},
+  {"from": "guna-caves", "to": "pine-forest", "minutes": 1.1, "km": 0.61},
+  {"from": "pine-forest", "to": "coakers-walk", "minutes": 15.6, "km": 7.12},
+  {"from": "pine-forest", "to": "bryant-park", "minutes": 15.0, "km": 6.88},
+  {"from": "pine-forest", "to": "silver-cascade-falls", "minutes": 25.8, "km": 12.85},
+  {"from": "pine-forest", "to": "guna-caves", "minutes": 1.1, "km": 0.61}
+]

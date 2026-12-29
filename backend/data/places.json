@@ -1,0 +1,22 @@
+[
+  {
+    "slug": "kodaikanal",
+    "name": "Kodaikanal",
+    "state": "Tamil Nadu",
+    "weather_query": "Kodaikanal,IN",
+    "timezone": "Asia/Kolkata",
+    "lat": 10.2324,
+    "lon": 77.4937,
+    "seasons": [
+      {"name": "Summer season", "starts": "04-01", "ends": "06-15", "factor": 1.3},
+      {"name": "Christmas and New Year season", "starts": "12-20", "ends": "01-03", "factor": 1.4}
+    ],
+    "places": [
+      {"slug": "coakers-walk", "name": "Coaker's Walk", "category": "viewpoint", "popularity": 1.15, "lat": 10.232375, "lon": 77.493739, "opens": "07:00", "closes": "19:00", "hours_verified": false, "visit_minutes": 60, "note": ""},
+      {"slug": "bryant-park", "name": "Bryant Park", "category": "park", "popularity": 1.05, "lat": 10.2311535, "lon": 77.4919964, "opens": "09:00", "closes": "18:00", "hours_verified": false, "visit_minutes": 75, "note": ""},
+      {"slug": "silver-cascade-falls", "name": "Silver Cascade Falls", "category": "waterfall", "popularity": 0.95, "lat": 10.2419935, "lon": 77.510299, "opens": "10:00", "closes": "17:00", "hours_verified": false, "visit_minutes": 30, "note": ""},
+      {"slug": "guna-caves", "name": "Guna Caves", "category": "cave", "popularity": 1.0, "lat": 10.2104541, "lon": 77.4616093, "opens": "08:00", "closes": "16:30", "hours_verified": false, "visit_minutes": 45, "note": "The caves can only be seen from a distance. May be closed on Mondays."},
+      {"slug": "pine-forest", "name": "Pine Forest", "category": "forest", "popularity": 0.85, "lat": 10.2141463, "lon": 77.4577573, "opens": "09:00", "closes": "17:00", "hours_verified": false, "visit_minutes": 45, "note": ""}
+    ]
+  }
+]

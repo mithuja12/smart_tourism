@@ -1,0 +1,180 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:smart_tourism/screens/home.dart';
+import 'package:smart_tourism/screens/planner.dart';
+import 'package:smart_tourism/theme.dart';
+
+Map<String, dynamic> place(String slug, String name, [String region = 'Kodaikanal']) => {
+      'slug': slug,
+      'name': name,
+      'category': 'park',
+      'region': region,
+      'region_slug': region.toLowerCase(),
+      'state': 'Tamil Nadu',
+    };
+
+final places = [
+  place('bryant-park', 'Bryant Park'),
+  place('guna-caves', 'Guna Caves'),
+];
+
+final plan = {
+  'region': 'Kodaikanal',
+  'days': [
+    {
+      'date': '2027-01-01',
+      'busy_because': ["New Year's Day", 'Long weekend'],
+      'leave_at': '08:00',
+      'back_by': '14:20',
+      'stops': [
+        {
+          'slug': 'guna-caves',
+          'name': 'Guna Caves',
+          'arrive': '13:10',
+          'leave': '14:00',
+          'drive_minutes': 21,
+          'wait_minutes': 38,
+          'crowd_level': 'High',
+          'weather': {'temperature': 15.6, 'description': 'light rain'},
+          'lunch_before': true,
+          'hours_verified': false,
+          'note': 'May be closed on Mondays.',
+          'reason': '',
+        },
+      ],
+    },
+    {
+      'date': '2027-01-02',
+      'busy_because': <String>[],
+      'leave_at': null,
+      'back_by': null,
+      'stops': <Object>[],
+    },
+  ],
+  'not_scheduled': ['Bryant Park'],
+  'total_drive_minutes': 42,
+  'total_wait_minutes': 78,
+  'assumptions': ['Crowds are estimates.'],
+};
+
+http.Response json(Object body) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)),
+      200,
+    );
+
+void main() {
+  Future<void> open(
+    WidgetTester tester,
+    Widget screen,
+    Future<http.Response> Function(http.Request) handler,
+    Future<void> Function() body,
+  ) async {
+    tester.view.physicalSize = const Size(390, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(theme: buildTheme(AppColors.light), home: screen));
+      await body();
+    }, () => MockClient(handler));
+  }
+
+  testWidgets('sends the chosen days and places, then shows the plan',
+      (tester) async {
+    late Uri asked;
+    await open(tester, PlannerScreen(places: places), (request) async {
+      asked = request.url;
+      return json(plan);
+    }, () async {
+      await tester.tap(find.text('Bryant Park')); // unselect
+      await tester.tap(find.byTooltip('More days'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create my plan'));
+      await tester.pumpAndSettle();
+
+      expect(asked.path, '/plan');
+      expect(asked.queryParametersAll['place'], ['guna-caves']);
+      expect(asked.queryParameters['days'], '3');
+      expect(asked.queryParameters['region'], 'kodaikanal');
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1);
+      expect(DateTime.parse(asked.queryParameters['start_date']!), tomorrow);
+
+      expect(find.text('Day 1 · Fri, 1 Jan 2027'), findsOneWidget);
+      expect(find.textContaining("New Year's Day, Long weekend"), findsOneWidget);
+      expect(find.text('High crowd, about 38 min wait'), findsOneWidget);
+      expect(find.text('light rain, 16°C'), findsOneWidget);
+      expect(find.text('Lunch break, 1 hour'), findsOneWidget);
+      expect(find.text('1 h 18 min'), findsOneWidget);
+      expect(find.textContaining('Not enough time for: Bryant Park'), findsOneWidget);
+      expect(find.text('Nothing scheduled. This day is free.'), findsOneWidget);
+
+      // Changing the form removes a plan that no longer matches it.
+      await tester.tap(find.byTooltip('Fewer days'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Day 1'), findsNothing);
+    });
+  });
+
+  testWidgets('needs a place, and shows errors', (tester) async {
+    await open(tester, PlannerScreen(places: places),
+        (_) async => http.Response('', 503), () async {
+      await tester.tap(find.text('Create my plan'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Server error (503)'), findsOneWidget);
+
+      await tester.tap(find.text('Bryant Park'));
+      await tester.tap(find.text('Guna Caves'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose at least one place'), findsOneWidget);
+    });
+  });
+
+  testWidgets('switching town switches the places', (tester) async {
+    final all = [...places, place('doddabetta', 'Doddabetta Peak', 'Ooty')];
+    await open(tester, PlannerScreen(places: all), (_) async => json(plan),
+        () async {
+      expect(find.text('Doddabetta Peak'), findsNothing);
+      await tester.tap(find.text('Ooty'));
+      await tester.pumpAndSettle();
+      expect(find.text('Doddabetta Peak'), findsOneWidget);
+      expect(find.text('Guna Caves'), findsNothing);
+    });
+  });
+
+  testWidgets('leaving while a plan loads is safe', (tester) async {
+    final pending = Completer<http.Response>();
+    await open(tester, PlannerScreen(places: places), (_) => pending.future,
+        () async {
+      await tester.tap(find.text('Create my plan'));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      pending.complete(json(plan));
+      await tester.pump(const Duration(minutes: 2));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('opens from the home screen', (tester) async {
+    await open(
+      tester,
+      const HomeScreen(),
+      (request) async => json(
+        request.url.path == '/places' ? places : {'ai_recommendation': 'Hi'},
+      ),
+      () async {
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        await tester.tap(find.text('Plan a trip'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(PlannerScreen), findsOneWidget);
+        expect(find.text('Create my plan'), findsOneWidget);
+      },
+    );
+  });
+}
