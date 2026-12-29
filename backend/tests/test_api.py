@@ -134,6 +134,17 @@ def test_gemini_advice_is_reused(client, monkeypatch):
     assert len(calls) == before + 1  # new part of the day, new advice
 
 
+def test_advice_knows_when_a_place_is_closed(client, monkeypatch):
+    def tourism(hour):
+        now = datetime(2027, 2, 10, hour, tzinfo=main.ZoneInfo("Asia/Kolkata"))
+        monkeypatch.setattr(main, "_local_now", lambda place: now)
+        return client.get("/tourism", params={"destination": "Bryant Park"}).json()
+
+    night, noon = tourism(20), tourism(12)
+    assert not night["open_now"] and "closed" in night["ai_recommendation"]
+    assert noon["open_now"] and "closed" not in noon["ai_recommendation"]
+
+
 def test_known_places_survive_a_database_outage(monkeypatch):
     results = [["places"], OperationalError("select", {}, Exception("down"))]
 

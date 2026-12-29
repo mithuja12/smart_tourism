@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import OperationalError
 
 from services.advice_service import get_advice
+from services.alternative_service import find_alternatives
 from services.crowd_service import estimate_crowd
-from services.place_service import find_place, list_places, travel_times
+from services.place_service import find_place, is_open, list_places, travel_times
 from services.planner_service import build_plan
 from services.report_service import (
     ReportsUnavailable,
@@ -19,6 +20,7 @@ from services.report_service import (
     corrections,
     save_report,
 )
+from services.search_service import SearchError, search_near
 from services.weather_service import WeatherError, get_forecast, get_weather
 
 load_dotenv()
@@ -36,8 +38,9 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(SearchError)
 @app.exception_handler(WeatherError)
-def weather_failed(request: Request, exc: WeatherError):
+def service_failed(request: Request, exc: Exception):
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
@@ -68,6 +71,12 @@ def _place_or_404(name):
 
 def _local_now(place):
     return datetime.now(ZoneInfo(place["timezone"]))
+
+
+def _alternatives(place, crowd, now, condition):
+    return find_alternatives(
+        place, crowd, now, list_places(), travel_times(), condition, corrections()
+    )
 
 
 @app.get("/")
@@ -106,10 +115,32 @@ def tourism(destination: str):
         "destination": place["name"],
         "city": place["region"],
         "weather": current_weather,
+        "open_now": is_open(place, now),
+        "opens": place["opens"],
+        "closes": place["closes"],
+        "hours_verified": place["hours_verified"],
         "crowd": current_crowd,
+        "alternatives": _alternatives(place, current_crowd, now, current_weather["condition"]),
         "ai_recommendation": advice,
         "ai_source": advice_source,
     }
+
+
+def _region_or_404(slug):
+    """All places in a region."""
+    found = [p for p in list_places() if p["region_slug"] == slug.casefold()]
+    if not found:
+        raise HTTPException(404, f'"{slug}" is not covered yet')
+    return found
+
+
+@app.get("/search")
+def search(region: str, q: Annotated[str, Query(max_length=100)]):
+    """Hotels, roads and landmarks near a town, to start a plan from."""
+    town = _region_or_404(region)[0]
+    if len(q.strip()) < 3:
+        raise HTTPException(422, "Type at least 3 letters")
+    return search_near(town["region_slug"], town["region_lat"], town["region_lon"], q.strip())
 
 
 @app.get("/plan")
@@ -124,9 +155,7 @@ def plan(
     start_lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
 ):
     """Timed plan for a region. Repeat `place` (slug) to choose places."""
-    chosen = [p for p in list_places() if p["region_slug"] == region.casefold()]
-    if not chosen:
-        raise HTTPException(404, f'"{region}" is not covered yet')
+    chosen = _region_or_404(region)
     if place:
         unknown = set(place) - {p["slug"] for p in chosen}
         if unknown:
@@ -187,4 +216,5 @@ def report_wait(report: WaitReportIn, request: Request):
     save_report(
         place, visited_at, report.wait_minutes, expected["wait_minutes"], _visitor(request)
     )
-    return {"crowd": estimate_crowd(now, place, condition, corrections())}
+    crowd = estimate_crowd(now, place, condition, corrections())
+    return {"crowd": crowd, "alternatives": _alternatives(place, crowd, now, condition)}

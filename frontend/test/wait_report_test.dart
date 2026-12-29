@@ -40,6 +40,9 @@ void main() {
               'weather': {'temperature': 18, 'humidity': 80, 'condition': 'Clouds'},
               'crowd': crowd(20, 'Low', '5-10 min', 0),
               'ai_recommendation': 'Go early.',
+              'open_now': false,
+              'opens': '09:00',
+              'closes': '18:00',
             }),
             200,
           );
@@ -58,11 +61,18 @@ void main() {
     await open(tester, (request) async {
       sent = request;
       return http.Response(
-        jsonEncode({'crowd': crowd(70, 'High', '~32 min', 1)}),
+        jsonEncode({
+          'crowd': crowd(70, 'High', '~32 min', 1),
+          'alternatives': [
+            {'name': 'Pine Forest', 'drive_minutes': 14, 'wait_minutes': 8},
+          ],
+        }),
         201,
       );
     }, () async {
       expect(find.textContaining('No visitor reports'), findsOneWidget);
+      expect(find.textContaining('Go here instead'), findsNothing);
+      expect(find.textContaining('09:00 to 18:00 (not confirmed)'), findsOneWidget);
       await tap(tester, 'How long did you wait?');
       expect(
         tester
@@ -81,6 +91,16 @@ void main() {
       expect(find.textContaining('Thank you'), findsOneWidget);
       expect(find.textContaining('~32 min'), findsWidgets);
       expect(find.text('Estimate, adjusted using 1 visitor report.'), findsOneWidget);
+
+      expect(find.textContaining('Go here instead'), findsOneWidget);
+      expect(find.text('About 14 min drive, 8 min wait (estimates)'), findsOneWidget);
+      await tap(tester, 'Pine Forest');
+      expect(
+        tester
+            .widget<DestinationScreen>(find.byType(DestinationScreen).last)
+            .destinationName,
+        'Pine Forest',
+      );
     });
   });
 

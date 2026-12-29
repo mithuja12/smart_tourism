@@ -77,6 +77,11 @@ def list_places():
         ]
 
 
+def is_open(place, now):
+    """Whether local time `now` is within the listed (often unverified) hours."""
+    return place["opens"] <= now.strftime("%H:%M") < place["closes"]
+
+
 def _normalise(text):
     return " ".join(text.replace("\u2019", "'").casefold().split())
 

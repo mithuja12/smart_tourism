@@ -259,6 +259,8 @@ class _DestinationScreenState extends State<DestinationScreen>
         slivers: [
           _buildAppBar(),
           _buildCrowdPulseBanner(),
+          _buildClosedNotice(),
+          _buildAlternatives(),
           _buildStatsRow(),
           _buildWaitReport(),
           _buildSectionHeader('Dashboard'),
@@ -601,10 +603,107 @@ class _DestinationScreenState extends State<DestinationScreen>
     );
   }
 
+  Widget _buildClosedNotice() {
+    final data = _apiData ?? const {};
+    if (data['open_now'] != false) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final check = data['hours_verified'] == true ? '' : ' (not confirmed)';
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: Row(
+          children: [
+            Icon(Icons.lock_clock_rounded,
+                color: context.colors.amber, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Probably closed now. Listed hours: '
+                '${data['opens']} to ${data['closes']}$check.',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.amber,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Quieter places to go instead. Empty unless this place is busy.
+  Widget _buildAlternatives() {
+    final places = (_apiData?['alternatives'] as List? ?? const [])
+        .cast<Map<String, dynamic>>();
+    if (places.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final colors = context.colors;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: Material(
+          color: colors.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: colors.amber),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                child: Text(
+                  'This place is busy. Go here instead:',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: colors.text,
+                  ),
+                ),
+              ),
+              for (final place in places)
+                ListTile(
+                  leading: Icon(Icons.alt_route_rounded, color: colors.teal),
+                  title: Text(
+                    place['name'] as String,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.text,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'About ${place['drive_minutes']} min drive, '
+                    '${place['wait_minutes']} min wait (estimates)',
+                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  ),
+                  trailing:
+                      Icon(Icons.chevron_right_rounded, color: colors.muted),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => DestinationScreen(
+                        destinationName: place['name'] as String,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _reportWait() async {
-    final crowd = await showWaitReport(context, widget.destinationName);
-    if (crowd == null || !mounted) return;
-    setState(() => _apiData = {...?_apiData, 'crowd': crowd});
+    final updated = await showWaitReport(context, widget.destinationName);
+    if (updated == null || !mounted) return;
+    setState(() => _apiData = {...?_apiData, ...updated});
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Thank you! The estimate is updated.')),
     );

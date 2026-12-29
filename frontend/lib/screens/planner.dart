@@ -1,6 +1,7 @@
 // planner.dart
 import 'package:flutter/material.dart';
 import 'api_service.dart';
+import 'start_picker.dart';
 import '../theme.dart';
 
 const _maxDays = 5;
@@ -12,6 +13,9 @@ const _months = [
 
 String _formatDate(DateTime d) =>
     '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]} ${d.year}';
+
+String _formatTime(TimeOfDay t) =>
+    '${'${t.hour}'.padLeft(2, '0')}:${'${t.minute}'.padLeft(2, '0')}';
 
 Color _crowdColor(AppColors colors, String level) => switch (level) {
       'High' => colors.red,
@@ -35,6 +39,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
   late Set<String> _selected;
   late DateTime _startDate;
   int _days = 2;
+  TimeOfDay _dayStart = const TimeOfDay(hour: 8, minute: 0);
+  TimeOfDay _dayEnd = const TimeOfDay(hour: 18, minute: 30);
+  StartPoint? _start; // null means the town centre
 
   bool _isLoading = false;
   String? _error;
@@ -81,6 +88,36 @@ class _PlannerScreenState extends State<PlannerScreen> {
     if (picked != null && mounted) _change(() => _startDate = picked);
   }
 
+  Future<void> _pickTime({required bool start}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: start ? _dayStart : _dayEnd,
+      helpText: start ? 'Leave the hotel at' : 'Be back by',
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _change(() => start ? _dayStart = picked : _dayEnd = picked);
+  }
+
+  Future<void> _pickStart() async {
+    final picked = await showStartPicker(
+      context,
+      region: _region,
+      regionName: _regions[_region]!,
+    );
+    if (picked != null && mounted) _change(() => _start = picked);
+  }
+
+  /// Why a plan cannot be made yet, or null if it can.
+  String? get _problem {
+    if (_selected.isEmpty) return 'Choose at least one place';
+    if (!_dayStart.isBefore(_dayEnd)) return 'Return must be after leaving';
+    return null;
+  }
+
   Future<void> _createPlan() async {
     setState(() {
       _isLoading = true;
@@ -93,6 +130,10 @@ class _PlannerScreenState extends State<PlannerScreen> {
         startDate: _startDate,
         days: _days,
         places: _selected.toList(),
+        dayStart: _formatTime(_dayStart),
+        dayEnd: _formatTime(_dayEnd),
+        startLat: _start?.lat,
+        startLon: _start?.lon,
       );
       if (!mounted) return;
       setState(() => _plan = plan);
@@ -163,6 +204,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                     selected: entry.key == _region,
                     onSelected: (_) => _change(() {
                       _region = entry.key;
+                      _start = null;
                       _selectAllPlaces();
                     }),
                   ),
@@ -206,6 +248,44 @@ class _PlannerScreenState extends State<PlannerScreen> {
             ],
           ),
           const SizedBox(height: 18),
+          const _Label('Where you are staying'),
+          Row(
+            children: [
+              Flexible(
+                child: OutlinedButton.icon(
+                  onPressed: _pickStart,
+                  icon: const Icon(Icons.hotel_rounded, size: 16),
+                  label: Text(
+                    _start?.name ?? 'Town centre (tap to add your hotel)',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              if (_start != null)
+                IconButton(
+                  tooltip: 'Use the town centre',
+                  onPressed: () => _change(() => _start = null),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const _Label('Daily hours'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: () => _pickTime(start: true),
+                child: Text('Leave at ${_formatTime(_dayStart)}'),
+              ),
+              OutlinedButton(
+                onPressed: () => _pickTime(start: false),
+                child: Text('Back by ${_formatTime(_dayEnd)}'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
           const _Label('Places to visit'),
           Wrap(
             spacing: 8,
@@ -227,7 +307,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
             width: double.infinity,
             height: 48,
             child: FilledButton(
-              onPressed: _isLoading || _selected.isEmpty ? null : _createPlan,
+              onPressed: _isLoading || _problem != null ? null : _createPlan,
               child: _isLoading
                   ? const SizedBox(
                       width: 20,
@@ -235,9 +315,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : Text(
-                      _selected.isEmpty
-                          ? 'Choose at least one place'
-                          : 'Create my plan',
+                      _problem ?? 'Create my plan',
                     ),
             ),
           ),
@@ -277,7 +355,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           borderColor: context.colors.amber,
           child: Text(
             'Not enough time for: ${missed.join(', ')}. '
-            'Try adding a day or choosing fewer places.',
+            'Try adding a day, longer hours or fewer places.',
             style: TextStyle(color: context.colors.text, fontSize: 13, height: 1.4),
           ),
         ),

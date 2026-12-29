@@ -5,7 +5,7 @@ import 'api_service.dart';
 
 /// Asks how long the visitor waited at [place] and sends it to the backend.
 ///
-/// Returns the updated crowd estimate, or null if nothing was sent.
+/// Returns the updated `crowd` and `alternatives`, or null if nothing was sent.
 Future<Map<String, dynamic>?> showWaitReport(
   BuildContext context,
   String place,
@@ -57,12 +57,12 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
       _error = null;
     });
     try {
-      final crowd = await ApiService.reportWait(
+      final updated = await ApiService.reportWait(
         place: widget.place,
         waitMinutes: _wait!,
         hoursAgo: _hoursAgo,
       );
-      if (mounted) Navigator.pop(context, crowd);
+      if (mounted) Navigator.pop(context, updated);
     } catch (e) {
       if (!mounted) return;
       setState(() {

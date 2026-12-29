@@ -13,16 +13,18 @@ from sqlalchemy.orm import Session
 from db.models import Advice
 from db.session import database_url, get_engine
 from services.ai_service import get_ai_recommendation
+from services.place_service import is_open
 
 log = logging.getLogger(__name__)
 
 _memory = {}  # place slug -> (situation, text)
 
 
-def _situation(now, crowd, weather):
+def _situation(place, now, crowd, weather):
     """Advice stays valid while this is unchanged."""
     part = ("night", "morning", "afternoon", "evening")[now.hour // 6]
-    return f'{now.date()}|{part}|{crowd["crowd_level"]}|{weather["condition"]}'
+    state = "open" if is_open(place, now) else "closed"
+    return f'{now.date()}|{part}|{state}|{crowd["crowd_level"]}|{weather["condition"]}'
 
 
 def _load(slug, situation):
@@ -55,7 +57,7 @@ def _save(slug, situation, text):
 
 def get_advice(place, now, crowd, weather):
     """Return (text, source), where source is "gemini" or "rules"."""
-    slug, situation = place["slug"], _situation(now, crowd, weather)
+    slug, situation = place["slug"], _situation(place, now, crowd, weather)
     remembered = _memory.get(slug)
     if remembered and remembered[0] == situation:
         return remembered[1], "gemini"
@@ -63,7 +65,7 @@ def get_advice(place, now, crowd, weather):
     text = _load(slug, situation)
     if text is None:
         text, source = get_ai_recommendation(
-            place["name"], place["region"], crowd, weather
+            place, now, crowd, weather
         )
         if source != "gemini":
             return text, source  # not saved, so Gemini is tried again next time

@@ -59,6 +59,10 @@ class ApiService {
     required DateTime startDate,
     required int days,
     required List<String> places,
+    required String dayStart,
+    required String dayEnd,
+    double? startLat,
+    double? startLon,
   }) async {
     final decoded = await _get(
       Uri.parse('$baseUrl/plan').replace(
@@ -67,6 +71,10 @@ class ApiService {
           'start_date': startDate.toIso8601String().substring(0, 10),
           'days': '$days',
           'place': places,
+          'day_start': dayStart,
+          'day_end': dayEnd,
+          if (startLat != null) 'start_lat': '$startLat',
+          if (startLon != null) 'start_lon': '$startLon',
         },
       ),
     );
@@ -74,7 +82,22 @@ class ApiService {
     throw ApiException('Unexpected response format from server.');
   }
 
-  /// Sends how long a visitor waited. Returns the updated crowd estimate.
+  /// Finds hotels, roads and landmarks near a [region], given as a slug.
+  static Future<List<Map<String, dynamic>>> search(
+    String region,
+    String query,
+  ) async {
+    final decoded = await _get(
+      Uri.parse('$baseUrl/search').replace(
+        queryParameters: {'region': region, 'q': query},
+      ),
+    );
+    if (decoded is List) return decoded.cast<Map<String, dynamic>>();
+    throw ApiException('Unexpected response format from server.');
+  }
+
+  /// Sends how long a visitor waited. Returns the updated `crowd`
+  /// estimate and `alternatives`.
   static Future<Map<String, dynamic>> reportWait({
     required String place,
     required int waitMinutes,
@@ -91,7 +114,9 @@ class ApiService {
         }),
       ),
     );
-    if (decoded case {'crowd': final Map<String, dynamic> crowd}) return crowd;
+    if (decoded is Map<String, dynamic> && decoded['crowd'] is Map) {
+      return decoded;
+    }
     throw ApiException('Unexpected response format from server.');
   }
 

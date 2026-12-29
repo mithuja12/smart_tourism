@@ -134,6 +134,59 @@ void main() {
     });
   });
 
+  testWidgets('plans from the chosen hotel and hours', (tester) async {
+    final asked = <Uri>[];
+    await open(tester, PlannerScreen(places: places), (request) async {
+      asked.add(request.url);
+      if (request.url.path == '/plan') return json(plan);
+      return json([
+        {'name': 'Hill Hotel', 'address': 'Lake Road', 'lat': 10.25, 'lon': 77.5},
+      ]);
+    }, () async {
+      await tester.tap(find.textContaining('Town centre'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'hi');
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Type at least 3 letters.'), findsOneWidget);
+      expect(asked, isEmpty);
+
+      await tester.enterText(find.byType(TextField), 'hill');
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      expect(asked.single.queryParameters, {'region': 'kodaikanal', 'q': 'hill'});
+      await tester.tap(find.text('Hill Hotel'));
+      await tester.pumpAndSettle();
+
+      Future<void> setHour(String button, String hour) async {
+        await tester.tap(find.textContaining(button));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.keyboard_outlined));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, hour);
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      await setHour('Leave at', '19');
+      expect(find.text('Return must be after leaving'), findsOneWidget);
+      await setHour('Leave at', '10');
+      await tester.tap(find.text('Create my plan'));
+      await tester.pumpAndSettle();
+      final sent = asked.last.queryParameters;
+      expect(sent['day_start'], '10:00');
+      expect(sent['day_end'], '18:30');
+      expect(sent['start_lat'], '10.25');
+      expect(sent['start_lon'], '77.5');
+
+      await tester.tap(find.byTooltip('Use the town centre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create my plan'));
+      await tester.pumpAndSettle();
+      expect(asked.last.queryParameters.containsKey('start_lat'), isFalse);
+    });
+  });
+
   testWidgets('switching town switches the places', (tester) async {
     final all = [...places, place('doddabetta', 'Doddabetta Peak', 'Ooty')];
     await open(tester, PlannerScreen(places: all), (_) async => json(plan),
