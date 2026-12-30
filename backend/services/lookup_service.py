@@ -7,7 +7,7 @@ from services.search_service import search_near
 SIMILAR = 0.72  # high enough that unrelated names are not suggested
 
 
-def _km(a, b):
+def km_between(a, b):
     lat1, lon1, lat2, lon2 = map(radians, (a["lat"], a["lon"], b["lat"], b["lon"]))
     h = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
     return 2 * 6371 * asin(sqrt(h))
@@ -29,6 +29,6 @@ def look_up(query, places):
     found = search_near(town["region_slug"], town["region_lat"], town["region_lon"], query)
     on_map = []
     for item in found[:3]:
-        nearest = min(places, key=lambda p: _km(item, p))
-        on_map.append({**item, "nearest": nearest["name"], "nearest_km": round(_km(item, nearest), 1)})
+        nearest = min(places, key=lambda p: km_between(item, p))
+        on_map.append({**item, "nearest": nearest["name"], "nearest_km": round(km_between(item, nearest), 1)})
     return {"did_you_mean": [], "on_map": on_map}

@@ -6,6 +6,7 @@ import '../photos.dart';
 import '../theme.dart';
 import 'api_service.dart';
 import 'hour_strip.dart';
+import 'parking.dart';
 import 'sign_in.dart';
 import 'wait_report.dart';
 
@@ -50,6 +51,13 @@ class _DestinationScreenState extends State<DestinationScreen> {
     if (updated == null || !mounted) return;
     setState(() => _data = {...?_data, ...updated});
     _say('Thank you! The estimate is updated.');
+  }
+
+  Future<void> _reportParking() async {
+    final updated = await showParkingReport(context, widget.destinationName);
+    if (updated == null || !mounted) return;
+    setState(() => _data = {...?_data, ...updated});
+    _say('Thank you! Other visitors can now see this.');
   }
 
   Future<void> _toggleFavourite(String slug) async {
@@ -259,12 +267,6 @@ class _DestinationScreenState extends State<DestinationScreen> {
           Icons.directions_walk_rounded,
           'Most visits take about ${data['visit_minutes']} min',
         ),
-      if (open)
-        _Fact(
-          Icons.local_parking_rounded,
-          'Parking: about ${crowd['parking_available']} of '
-          '${crowd['parking_total']} spaces free (rough guess)',
-        ),
       if (note.isNotEmpty) _Fact(Icons.info_outline_rounded, note),
     ];
     final advice = [
@@ -291,12 +293,19 @@ class _DestinationScreenState extends State<DestinationScreen> {
       children: status,
     );
     final hours = outlook == null ? null : panel([HourStrip(outlook: outlook)]);
+    final parkingData = data['parking'] as Map<String, dynamic>?;
+    final parking = parkingData == null
+        ? null
+        : Panel(
+            child: ParkingInfo(parking: parkingData, onReport: _reportParking),
+          );
     if (!isWide(context)) {
       return column([
         now,
         if (others.isNotEmpty) panel(instead),
         ?hours,
         ...report,
+        ?parking,
         panel(facts),
         panel(advice),
       ]);
@@ -319,6 +328,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
           child: column([
             _buildPhoto(data),
             if (others.isNotEmpty) panel(instead),
+            ?parking,
             panel(facts),
           ]),
         ),

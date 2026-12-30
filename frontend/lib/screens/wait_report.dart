@@ -10,34 +10,83 @@ Future<Map<String, dynamic>?> showWaitReport(
   BuildContext context,
   String place,
 ) =>
+    _showReport(
+      context,
+      _ReportSheet<int>(
+        question: 'How long did you wait?',
+        about: 'At $place. Your answer is anonymous and improves the '
+            'estimate for everyone.',
+        answers: const {
+          0: 'No wait',
+          5: '5 min',
+          10: '10 min',
+          20: '20 min',
+          30: '30 min',
+          45: '45 min',
+          60: '1 hour',
+          90: '1.5 hours',
+          120: '2 hours or more',
+        },
+        send: (wait, hoursAgo) => ApiService.reportWait(
+          place: place,
+          waitMinutes: wait,
+          hoursAgo: hoursAgo,
+        ),
+      ),
+    );
+
+/// Asks how hard it was to park at [place] and sends it to the backend.
+///
+/// Returns the updated `parking`, or null if nothing was sent.
+Future<Map<String, dynamic>?> showParkingReport(
+  BuildContext context,
+  String place,
+) =>
+    _showReport(
+      context,
+      _ReportSheet<String>(
+        question: 'How was the parking?',
+        about: 'At $place. Your answer is anonymous and helps the next '
+            'visitors.',
+        answers: const {
+          'easy': 'Easy to park',
+          'hard': 'Hard to find a space',
+          'full': 'Full',
+        },
+        send: (answer, hoursAgo) => ApiService.reportParking(
+          place: place,
+          answer: answer,
+          hoursAgo: hoursAgo,
+        ),
+      ),
+    );
+
+Future<Map<String, dynamic>?> _showReport(BuildContext context, Widget sheet) =>
     showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: context.colors.surface,
-      builder: (_) => _WaitReportSheet(place: place),
+      builder: (_) => sheet,
     );
 
-class _WaitReportSheet extends StatefulWidget {
-  final String place;
+class _ReportSheet<T extends Object> extends StatefulWidget {
+  final String question;
+  final String about;
+  final Map<T, String> answers;
+  final Future<Map<String, dynamic>> Function(T answer, int hoursAgo) send;
 
-  const _WaitReportSheet({required this.place});
+  const _ReportSheet({
+    required this.question,
+    required this.about,
+    required this.answers,
+    required this.send,
+  });
 
   @override
-  State<_WaitReportSheet> createState() => _WaitReportSheetState();
+  State<_ReportSheet<T>> createState() => _ReportSheetState<T>();
 }
 
-class _WaitReportSheetState extends State<_WaitReportSheet> {
-  static const _waits = {
-    0: 'No wait',
-    5: '5 min',
-    10: '10 min',
-    20: '20 min',
-    30: '30 min',
-    45: '45 min',
-    60: '1 hour',
-    90: '1.5 hours',
-    120: '2 hours or more',
-  };
+class _ReportSheetState<T extends Object> extends State<_ReportSheet<T>> {
   static const _times = {
     0: 'Just now',
     1: '1 hour ago',
@@ -46,7 +95,7 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
     6: '6 hours ago',
   };
 
-  int? _wait;
+  T? _answer;
   int _hoursAgo = 0;
   bool _sending = false;
   String? _error;
@@ -57,11 +106,7 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
       _error = null;
     });
     try {
-      final updated = await ApiService.reportWait(
-        place: widget.place,
-        waitMinutes: _wait!,
-        hoursAgo: _hoursAgo,
-      );
+      final updated = await widget.send(_answer!, _hoursAgo);
       if (mounted) Navigator.pop(context, updated);
     } catch (e) {
       if (!mounted) return;
@@ -72,10 +117,10 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
     }
   }
 
-  Widget _choices(
-    Map<int, String> options,
-    int? selected,
-    ValueChanged<int> onSelected,
+  Widget _choices<V>(
+    Map<V, String> options,
+    V? selected,
+    ValueChanged<V> onSelected,
   ) {
     return Wrap(
       spacing: 8,
@@ -104,15 +149,11 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('How long did you wait?', style: text.titleLarge),
+            Text(widget.question, style: text.titleLarge),
             const SizedBox(height: 4),
-            Text(
-              'At ${widget.place}. Your answer is anonymous and improves the '
-              'estimate for everyone.',
-              style: text.bodyMedium,
-            ),
+            Text(widget.about, style: text.bodyMedium),
             const SizedBox(height: 16),
-            _choices(_waits, _wait, (value) => _wait = value),
+            _choices(widget.answers, _answer, (value) => _answer = value),
             const SizedBox(height: 20),
             Text('When was that?', style: text.titleMedium),
             const SizedBox(height: 10),
@@ -125,7 +166,7 @@ class _WaitReportSheetState extends State<_WaitReportSheet> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: _wait == null || _sending ? null : _send,
+                onPressed: _answer == null || _sending ? null : _send,
                 child: Text(_sending ? 'Sending...' : 'Send'),
               ),
             ),

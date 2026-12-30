@@ -14,7 +14,6 @@ HOURLY = {
 }
 NIGHT = 5
 WEATHER_FACTOR = {"thunderstorm": 0.5, "rain": 0.65, "drizzle": 0.8}
-PARKING_SLOTS = 60  # placeholder capacity, not a surveyed number
 LEVELS = (  # name, percentage range, usual wait, its midpoint, longest wait
     ("Low", 0, 34, "5-10 min", 8, 14),
     ("Medium", 35, 69, "15-25 min", 20, 29),
@@ -50,8 +49,6 @@ def estimate_crowd(when, place, condition="", learned=None):
         "crowd_level": level,
         "waiting_time": wait,
         "wait_minutes": minutes,
-        "parking_available": max(0, PARKING_SLOTS - int(percentage * 0.6)),
-        "parking_total": PARKING_SLOTS,
         "busy_because": list(reasons),
         "source": "estimate",
         "visitor_reports": reports,

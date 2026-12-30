@@ -11,8 +11,6 @@ Map<String, dynamic> crowd(int percentage, String level, String wait, int report
       'crowd_percentage': percentage,
       'crowd_level': level,
       'waiting_time': wait,
-      'parking_available': 30,
-      'parking_total': 60,
       'visitor_reports': reports,
     };
 

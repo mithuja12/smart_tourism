@@ -60,12 +60,16 @@ else. Without these settings the sign-in page says accounts are not connected.
 | Weather and forecast | OpenWeather | Yes, live |
 | Public holidays | `holidays` library | Yes |
 | Visitor waiting times | Reports in the app | Yes, but unverified |
-| Crowd, waiting, parking | Rules in `crowd_service.py` | **Estimates** |
+| Parking locations | OpenStreetMap (`data/parking.json`) | Yes, but incomplete |
+| How hard parking is | Reports in the app | Yes, but unverified |
+| Crowd, waiting | Rules in `crowd_service.py` | **Estimates** |
 | Opening hours, popularity | Entered by hand | **Not confirmed** |
 
 
-Weather is live. Crowd, waiting time and parking are rule-based estimates, not
-measurements. Visitors can report how long they waited (`POST /reports`, needs
+Weather is live. Crowd and waiting time are rule-based estimates, not
+measurements. Free parking spaces are not counted anywhere, so the app shows only
+the nearest mapped parking (within 500 m) and what visitors reported
+(`POST /parking-reports`). Visitors can report how long they waited (`POST /reports`, needs
 Postgres). Reports gradually correct the estimate for that place and time of
 day. They are anonymous and unverified, so the result is still an estimate. Holiday dates are real, but how much they
 and the seasons in `places.json` raise the crowd is assumed. Opening hours are

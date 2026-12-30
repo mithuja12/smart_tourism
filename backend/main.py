@@ -1,6 +1,6 @@
 import json
 from datetime import date, datetime, time, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -18,6 +18,7 @@ from services.auth_service import User
 from services.crowd_service import estimate_crowd
 from services.lookup_service import look_up
 from services.outlook_service import better_hour, hourly_outlook
+from services.parking_service import parking_info, save_parking_report
 from services.place_service import find_place, is_open, list_places, travel_times
 from services.planner_service import build_plan
 from services.report_service import (
@@ -175,6 +176,7 @@ def tourism(destination: str):
         "closes": place["closes"],
         "hours_verified": place["hours_verified"],
         "crowd": current_crowd,
+        "parking": parking_info(place, now),
         "alternatives": _alternatives(place, current_crowd, now, current_weather["condition"]),
         "ai_recommendation": advice,
         "ai_source": advice_source,
@@ -286,6 +288,22 @@ def report_wait(report: WaitReportIn, request: Request):
             if is_open(place, now) else None
         ),
     }
+
+
+class ParkingReportIn(BaseModel):
+    place: str = Field(max_length=100)
+    answer: Literal["easy", "hard", "full"]
+    hours_ago: int = Field(default=0, ge=0, le=12)
+
+
+@app.post("/parking-reports", status_code=201)
+def report_parking(report: ParkingReportIn, request: Request):
+    """Save how hard it was to park, and return what visitors say now."""
+    place = _place_or_404(report.place)
+    now = _local_now(place)
+    visited_at = now - timedelta(hours=report.hours_ago)
+    save_parking_report(place, visited_at, report.answer, _visitor(request))
+    return {"parking": parking_info(place, now)}
 
 
 def _needs_database():

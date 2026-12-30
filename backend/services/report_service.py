@@ -98,7 +98,7 @@ def corrections():
     return learned
 
 
-def _claim(slug, visitor):
+def claim(slug, visitor):
     """Count this report against the limits. Returns a function to undo that."""
     now = time.monotonic()
     limits = {(slug, visitor): (1, VISITOR_SECONDS), (slug, None): (PLACE_LIMIT, PLACE_SECONDS)}
@@ -127,7 +127,7 @@ def save_report(place, visited_at, wait_minutes, expected_minutes, visitor):
     url = database_url()
     if not url:
         raise ReportsUnavailable
-    undo = _claim(place["slug"], visitor)
+    undo = claim(place["slug"], visitor)
     try:
         with Session(get_engine()) as session, session.begin():
             session.add(WaitReport(

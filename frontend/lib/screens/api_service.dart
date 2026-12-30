@@ -189,6 +189,30 @@ class ApiService {
     throw ApiException('Unexpected response format from server.');
   }
 
+  /// Sends how hard it was to park: "easy", "hard" or "full".
+  /// Returns the updated `parking`.
+  static Future<Map<String, dynamic>> reportParking({
+    required String place,
+    required String answer,
+    required int hoursAgo,
+  }) async {
+    final decoded = await _send(
+      () => http.post(
+        Uri.parse('$baseUrl/parking-reports'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'place': place,
+          'answer': answer,
+          'hours_ago': hoursAgo,
+        }),
+      ),
+    );
+    if (decoded is Map<String, dynamic> && decoded['parking'] is Map) {
+      return decoded;
+    }
+    throw ApiException('Unexpected response format from server.');
+  }
+
   static Future<dynamic> _get(
     Uri uri, {
     String notFound = 'Not found on the server.',

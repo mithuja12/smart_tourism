@@ -80,6 +80,18 @@ class WaitReport(Base):
     expected_minutes: Mapped[int]  # what the rules alone estimated for that time
 
 
+class ParkingReport(Base):
+    """How hard a visitor says parking was. Holds nothing about the visitor."""
+
+    __tablename__ = "parking_reports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    place_slug: Mapped[str] = mapped_column(ForeignKey("places.slug"), index=True)
+    visited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    hour: Mapped[int]  # local hour at the place
+    answer: Mapped[str]  # "easy", "hard" or "full"
+
+
 class SavedTrip(Base):
     """A plan that a signed-in user kept."""
 
